@@ -1343,6 +1343,7 @@
       let popups = [];
       let arenaConfetti = [];
       let spawnTimer = 0;
+      let nextSection = null;
 
       let bgFar = 0;
       let bgMid = 0;
@@ -1433,6 +1434,7 @@
         particles = [];
         popups = [];
         spawnTimer = 0.85;
+        nextSection = null;
 
         player.y = groundY;
         player.vy = 0;
@@ -1758,7 +1760,9 @@
          9. СПАВН ПРЕПЯТСТВИЙ OCR И БОНУСОВ
          ======================================================================== */
       function spawnObstaclePattern() {
-        const roll = Math.random();
+        const section = nextSection;
+        nextSection = null;
+        const roll = section ? 0.6 : Math.random();
         const startX = W + 80 * S;
 
         if (roll < 0.25) {
@@ -1783,7 +1787,7 @@
             spawnCollectible(startX + w * 0.5, groundY - 18 * S, Math.random() < 0.28 ? 'star' : 'chalk');
           }
         } else if (roll < 0.77) {
-          const course = barCourses[Math.floor(Math.random() * barCourses.length)];
+          const course = section ? barCourses[section] : barCourses[Math.floor(Math.random() * barCourses.length)];
           const w = (course.climb ? 310 : 200) * S;
           obstacles.push({
             type: 'monkey_bars', course, x: startX, y: groundY - course.heights[0] * S,
@@ -1799,6 +1803,9 @@
             spawnCollectible(startX + w * 0.5, groundY - 162 * S, Math.random() < 0.45 ? 'star' : 'chalk');
           }
         }
+        if (!section && roll < 0.25 && biomeIndex === 2) nextSection = 3;
+        if (!section && roll >= 0.50 && roll < 0.77 && biomeIndex === 1 &&
+            obstacles[obstacles.length - 1].course === barCourses[1]) nextSection = 2;
       }
 
       function spawnCollectible(x, y, kind) {
@@ -1932,8 +1939,11 @@
         const mult = inFlow ? 2 : 1;
         score += dMeters * 2 * mult;
 
-        // Проверка босс-рампы «ЭВЕРЕСТ» каждые 500 метров
-        if (distanceMeters >= nextEverestDist) {
+        // Даём закончить все уже появившиеся препятствия.
+        const everestReady = distanceMeters >= nextEverestDist;
+        if (everestReady && player.onGround && !player.isHanging && !player.isSliding &&
+            obstacles.every(o => o.passed)) {
+          nextSection = null;
           startEverestQTE();
           return;
         }
@@ -1989,11 +1999,11 @@
 
         // Спавн препятствий
         spawnTimer -= dt;
-        if (spawnTimer <= 0) {
+        if (spawnTimer <= 0 && !everestReady) {
           spawnObstaclePattern();
           const minGap = Math.max(0.78, 1.42 - gameTime * 0.01);
           const maxGap = Math.max(1.12, 1.98 - gameTime * 0.012);
-          spawnTimer = minGap + Math.random() * (maxGap - minGap);
+          spawnTimer = nextSection ? 1.65 : minGap + Math.random() * (maxGap - minGap);
         }
 
         // Хитбокс игрока
@@ -2021,7 +2031,11 @@
               if (!cleared) {
                 combo = 0;
                 inFlow = false;
-                spawnPopup(player.x, player.y - 65 * S, 'РУКОХОД ПРОПУЩЕН', '#ff343d');
+                const reason = o.missReason || (o.course.climb && o.step > 0
+                  ? 'ПОДЪЁМ: ' + o.step + '/4'
+                  : o.course.high ? 'НУЖЕН ДВОЙНОЙ ПРЫЖОК К КОЛЬЦАМ'
+                  : grip <= 0 ? 'НЕ ХВАТИЛО ХВАТА' : 'РУКОХОД ПРОПУЩЕН');
+                spawnPopup(player.x, player.y - 65 * S, reason, '#ff343d');
                 continue;
               }
               const points = 30 * mult;
@@ -2044,6 +2058,7 @@
             if (!o.passed && progress >= 0 && !o.released) {
               const reachesHigh = player.jumpsUsed === 2 && groundY - player.y >= barHeight(o, 0) - 62 * S;
               if (player.isSliding || (o.attached && grip <= 0)) {
+                o.missReason = player.isSliding ? 'ПРОЙДЕНО ПОДКАТОМ' : 'ХВАТ ЗАКОНЧИЛСЯ';
                 o.attached = false;
                 o.released = true;
               } else if (grip > 0 && (o.attached || (progress < 0.6 && (!o.course.high || reachesHigh)))) {
@@ -2471,16 +2486,30 @@
         ctx.translate(player.x, centerY);
         if (player.isFlipping) ctx.rotate(player.flipAngle);
 
-        function drawTrailShoe(x, y) {
-          ctx.fillStyle = '#24232a';
-          drawRoundedRect(x - 5 * S, y - 4 * S, 15 * S, 7 * S, 2 * S);
+        function drawTrailShoe(x, y, angle = 0) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          ctx.scale(S, S);
+          ctx.fillStyle = '#ed3445';
+          ctx.beginPath();
+          ctx.moveTo(-6, 2);
+          ctx.lineTo(-5, -6);
+          ctx.lineTo(1, -6);
+          ctx.lineTo(5, -2);
+          ctx.quadraticCurveTo(13, -2, 13, 2);
+          ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = '#ffd342';
+          ctx.fillStyle = '#f6eee7';
+          ctx.fillRect(-6, 1, 19, 2);
+          ctx.fillRect(0, -4, 4, 1);
+          ctx.fillRect(2, -2, 4, 1);
+          ctx.fillStyle = '#18151b';
+          ctx.fillRect(-6, 3, 19, 2);
           for (let lug = 0; lug < 4; lug++) {
-            ctx.fillRect(x + (lug * 4 - 5) * S, y + 2 * S, 2.5 * S, 2 * S);
+            ctx.fillRect(lug * 5 - 5, 5, 3, 2);
           }
-          ctx.fillStyle = '#ff343d';
-          ctx.fillRect(x, y - 3 * S, 5 * S, 2 * S);
+          ctx.restore();
         }
 
         if (player.isSliding) {
@@ -2492,7 +2521,7 @@
           ctx.lineTo(18 * S, 9 * S);
           ctx.stroke();
 
-          drawTrailShoe(18 * S, 9 * S);
+          drawTrailShoe(18 * S, 9 * S, -0.22);
           ctx.fillStyle = '#d31e32';
           ctx.strokeStyle = '#ffd342';
           ctx.lineWidth = 2.2 * S;
@@ -2526,8 +2555,8 @@
           ctx.lineTo(legSwing, 27 * S);
           ctx.stroke();
 
-          drawTrailShoe(-legSwing, 27 * S);
-          drawTrailShoe(legSwing, 27 * S);
+          drawTrailShoe(-legSwing, 24 * S, -legSwing / (55 * S));
+          drawTrailShoe(legSwing, 24 * S, legSwing / (55 * S));
           ctx.fillStyle = '#18151b';
           drawRoundedRect(-7 * S, 3 * S, 14 * S, 11 * S, 3 * S);
           ctx.fill();
