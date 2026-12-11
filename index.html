@@ -905,7 +905,6 @@
 
  <div class="btn-stack">
  <button class="btn btn-primary" id="startBtn" type="button">НАЧАТЬ!</button>
- <button class="btn btn-gold" id="startLbBtn" type="button">🏆 ТОП-10 УФА</button>
  </div>
  </div>
  </div>
@@ -985,27 +984,17 @@
 
         <div class="btn-stack">
           <button class="btn btn-primary" id="restartBtn" type="button">ЕЩЁ ЗАБЕГ</button>
+          <p class="greeting">Сделай скрин результата и отправь его в чат команды. Кто пробежит дальше?</p>
+          <button class="btn btn-gold" id="saveResultBtn" type="button">🖼 СОХРАНИТЬ PNG</button>
+          <p id="saveStatus" class="greeting" role="status" hidden></p>
           <button class="btn btn-share" id="shareBtn" type="button">⚡ БРОСИТЬ ВЫЗОВ ДРУГУ</button>
           <div class="btn-row">
-            <button class="btn btn-gold" id="endLbBtn" type="button">🏆 ТОП-10</button>
             <button class="btn btn-secondary" id="closeBtn" type="button">ЗАКРЫТЬ</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Модальное окно таблицы лидеров -->
-    <div class="overlay lb-overlay hidden" id="lbOverlay">
-      <div class="card">
-        <div class="brand-tag">КОМАНДА ROB ATHLETIC SYSTEM</div>
-        <h2 class="game-title" style="font-size:23px;">🏆 ТОП-10 <span>УФА</span></h2>
-        <p class="greeting" style="margin-bottom:6px;">Лучшие результаты на полосе препятствий</p>
-
-        <div class="lb-list" id="lbList"></div>
-
-        <button class="btn btn-primary" id="lbCloseBtn" type="button">НАЗАД</button>
-      </div>
-    </div>
   </div>
 
   <script>
@@ -1018,7 +1007,6 @@
          синхронизировать рекорды игроков. Если строка пустая — таблица работает
          локально с предзаполненным списком команды без ошибок.
          ======================================================================== */
-      const LEADERBOARD_WEBHOOK_URL = "";
       const SHARE_GAME_URL = "https://robertbikmuh.github.io/ocr-ninja-run/";
 
       /* ========================================================================
@@ -1172,18 +1160,6 @@
         { name: 'КУРУМНИК', dot: '#ff5353', surface: '#45444a', dust: '#a09da4', pace: 1 }
       ];
 
-      const DEFAULT_LEADERBOARD = [
-        { name: 'Роберт',  dist: 1740, score: 4920 },
-        { name: 'Артём',   dist: 1420, score: 3890 },
-        { name: 'Алина',   dist: 1180, score: 3210 },
-        { name: 'Тимур',   dist: 960,  score: 2540 },
-        { name: 'Диана',   dist: 790,  score: 2110 },
-        { name: 'Ильназ',  dist: 640,  score: 1680 },
-        { name: 'Камилла', dist: 520,  score: 1390 },
-        { name: 'Марат',   dist: 410,  score: 1040 },
-        { name: 'Руслан',  dist: 310,  score: 790 },
-        { name: 'Эльвина', dist: 190,  score: 480 }
-      ];
 
       function getWristbandByDist(dist) {
         let w = WRISTBANDS[0];
@@ -1204,37 +1180,14 @@
       } catch (e) {}
 
       function saveBest(dist, sc) {
-        let updated = false;
         if (dist > bestDist) {
           bestDist = dist;
-          updated = true;
           try { localStorage.setItem(LS_BEST_DIST, String(bestDist)); } catch (e) {}
         }
         if (sc > bestScore) {
           bestScore = sc;
-          updated = true;
           try { localStorage.setItem(LS_BEST_SCORE, String(bestScore)); } catch (e) {}
         }
-        if (updated && LEADERBOARD_WEBHOOK_URL) {
-          syncLeaderboardWebhook(playerName, bestDist, bestScore);
-        }
-      }
-
-      function syncLeaderboardWebhook(name, dist, sc) {
-        if (!LEADERBOARD_WEBHOOK_URL) return;
-        try {
-          fetch(LEADERBOARD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              player: name,
-              distance: dist,
-              score: sc,
-              telegram_id: (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user.id : null,
-              timestamp: new Date().toISOString()
-            })
-          }).catch(() => {});
-        } catch (e) {}
       }
 
       /* ========================================================================
@@ -1263,7 +1216,6 @@
       const gameOverOverlay = document.getElementById('gameOverOverlay');
       const burpeeOverlay = document.getElementById('burpeeOverlay');
       const everestOverlay = document.getElementById('everestOverlay');
-      const lbOverlay = document.getElementById('lbOverlay');
 
       const playerGreeting = document.getElementById('playerGreeting');
       const startBestLabel = document.getElementById('startBestLabel');
@@ -1274,10 +1226,6 @@
       const restartBtn = document.getElementById('restartBtn');
       const shareBtn = document.getElementById('shareBtn');
       const closeBtn = document.getElementById('closeBtn');
-      const startLbBtn = document.getElementById('startLbBtn');
-      const endLbBtn = document.getElementById('endLbBtn');
-      const lbCloseBtn = document.getElementById('lbCloseBtn');
-      const lbList = document.getElementById('lbList');
 
       const burpeeTimeLeft = document.getElementById('burpeeTimeLeft');
       const burpeeTimerFill = document.getElementById('burpeeTimerFill');
@@ -1350,58 +1298,6 @@
         startBestLabel.textContent = 'Рекорд: ' + bestDist + ' м';
         renderWristbandGrid(startWristbands, bestDist);
         renderWristbandGrid(endWristbands, bestDist);
-      }
-
-      function openLeaderboard() {
-        hapticImpact('light');
-        const list = DEFAULT_LEADERBOARD.map(item => ({ ...item, isMe: false }));
-        const existingIdx = list.findIndex(item => item.name.toLowerCase() === playerName.toLowerCase());
-        const myEntry = {
-          name: playerName + ' (Вы)',
-          dist: bestDist,
-          score: bestScore,
-          isMe: true
-        };
-
-        if (existingIdx >= 0 && bestDist > list[existingIdx].dist) {
-          list[existingIdx] = myEntry;
-        } else {
-          list.push(myEntry);
-        }
-
-        list.sort((a, b) => (b.dist - a.dist) || (b.score - a.score));
-        const top10 = list.slice(0, 10);
-        const myRank = list.findIndex(x => x.isMe) + 1;
-
-        lbList.innerHTML = '';
-        top10.forEach((row, idx) => {
-          const wb = getWristbandByDist(row.dist);
-          const el = document.createElement('div');
-          el.className = 'lb-row' + (row.isMe ? ' me' : '');
-          el.innerHTML = `
-            <span class="lb-pos">${idx + 1}</span>
-            <span class="lb-name"><span class="lb-band-dot" style="border-color:${wb.rim || wb.color}; background:${wb.color};"></span>${row.name}</span>
-            <span class="lb-dist">${row.dist} м</span>
-            <span class="lb-score">${row.score} оч.</span>
-          `;
-          lbList.appendChild(el);
-        });
-
-        // Если игрок ниже 10-го места — показываем его строкой внизу
-        if (myRank > 10) {
-          const wb = getWristbandByDist(bestDist);
-          const el = document.createElement('div');
-          el.className = 'lb-row me';
-          el.innerHTML = `
-            <span class="lb-pos">${myRank}</span>
-            <span class="lb-name"><span class="lb-band-dot" style="border-color:${wb.rim || wb.color}; background:${wb.color};"></span>${playerName} (Вы)</span>
-            <span class="lb-dist">${bestDist} м</span>
-            <span class="lb-score">${bestScore} оч.</span>
-          `;
-          lbList.appendChild(el);
-        }
-
-        lbOverlay.classList.remove('hidden');
       }
 
       /* ========================================================================
@@ -1565,7 +1461,6 @@
         gameOverOverlay.classList.add('hidden');
         burpeeOverlay.classList.add('hidden');
         everestOverlay.classList.add('hidden');
-        lbOverlay.classList.add('hidden');
         controlsBar.classList.add('visible');
         hapticImpact('medium');
       }
@@ -1988,7 +1883,11 @@
 
         // Основной геймплей
         gameTime += dt;
-        const speedMul = Math.min(2.15, 1 + gameTime * 0.015);
+        const step = Math.floor(gameTime / 18);
+        const speedMul = 1 + Math.min(0.35, step * 0.04);
+        if (step > Math.floor((gameTime - dt) / 18) && step <= 9) {
+          showToast('⚡ ТЕМП ВЫШЕ', 'gold');
+        }
         const course = distanceMeters / 120;
         const zone = Math.floor(course);
         biomeIndex = zone % BIOMES.length;
@@ -2552,6 +2451,18 @@
         ctx.translate(player.x, centerY);
         if (player.isFlipping) ctx.rotate(player.flipAngle);
 
+        function drawTrailShoe(x, y) {
+          ctx.fillStyle = '#24232a';
+          drawRoundedRect(x - 5 * S, y - 4 * S, 15 * S, 7 * S, 2 * S);
+          ctx.fill();
+          ctx.fillStyle = '#ffd342';
+          for (let lug = 0; lug < 4; lug++) {
+            ctx.fillRect(x + (lug * 4 - 5) * S, y + 2 * S, 2.5 * S, 2 * S);
+          }
+          ctx.fillStyle = '#ff343d';
+          ctx.fillRect(x, y - 3 * S, 5 * S, 2 * S);
+        }
+
         if (player.isSliding) {
           ctx.strokeStyle = '#f4f7fb';
           ctx.lineWidth = 5.8 * S;
@@ -2561,7 +2472,8 @@
           ctx.lineTo(18 * S, 9 * S);
           ctx.stroke();
 
-          ctx.fillStyle = '#151a25';
+          drawTrailShoe(18 * S, 9 * S);
+          ctx.fillStyle = '#d31e32';
           ctx.strokeStyle = '#ffd342';
           ctx.lineWidth = 2.2 * S;
           drawRoundedRect(-16 * S, -6 * S, 26 * S, 13 * S, 6 * S);
@@ -2594,6 +2506,12 @@
           ctx.lineTo(legSwing, 27 * S);
           ctx.stroke();
 
+          drawTrailShoe(-legSwing, 27 * S);
+          drawTrailShoe(legSwing, 27 * S);
+          ctx.fillStyle = '#18151b';
+          drawRoundedRect(-7 * S, 3 * S, 14 * S, 11 * S, 3 * S);
+          ctx.fill();
+
           // Руки вверх, если на рукоходе
           ctx.strokeStyle = '#8e99ad';
           ctx.lineWidth = 4.6 * S;
@@ -2603,7 +2521,7 @@
           else ctx.lineTo(-armSwing, 4 * S);
           ctx.stroke();
 
-          ctx.fillStyle = '#161c28';
+          ctx.fillStyle = '#d31e32';
           ctx.strokeStyle = inFlow ? '#ffd000' : '#ffd342';
           ctx.lineWidth = 2.2 * S;
           drawRoundedRect(-8 * S, -16 * S, 16 * S, 24 * S, 6 * S);
@@ -2628,6 +2546,20 @@
 
           ctx.fillStyle = '#0b0e14';
           ctx.fillRect(4 * S, -25.5 * S, 5 * S, 2.5 * S);
+          ctx.fillStyle = '#ffd342';
+          ctx.fillRect((player.isHanging ? -6 : -armSwing / S) * S - 2 * S, (player.isHanging ? -33 : 2) * S, 4 * S, 4 * S);
+          ctx.fillRect((player.isHanging ? 10 * S : armSwing + 4 * S) - 2 * S, (player.isHanging ? -33 : 0) * S, 4 * S, 4 * S);
+          ctx.fillStyle = getWristbandByDist(bestDist).color;
+          ctx.fillRect((player.isHanging ? 10 * S : armSwing + 4 * S) - 2 * S, (player.isHanging ? -30 : 3) * S, 4 * S, 2 * S);
+          ctx.fillStyle = '#ffd342';
+          ctx.beginPath();
+          ctx.moveTo(2 * S, -12 * S);
+          ctx.lineTo(-3 * S, -5 * S);
+          ctx.lineTo(1 * S, -5 * S);
+          ctx.lineTo(-1 * S, S);
+          ctx.lineTo(5 * S, -7 * S);
+          ctx.lineTo(1 * S, -7 * S);
+          ctx.fill();
         }
 
         ctx.restore();
@@ -2724,7 +2656,7 @@
           if (state === 'playing') doJump();
           else if (state === 'burpee') tapBurpee();
           else if (state === 'everest') tapEverest();
-          else if (lbOverlay.classList.contains('hidden')) startGame();
+          else startGame();
         } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
           e.preventDefault();
           if (state === 'playing') doSlide();
@@ -2734,11 +2666,36 @@
       // Кнопки экранов
       startBtn.addEventListener('click', startGame);
       restartBtn.addEventListener('click', startGame);
-      startLbBtn.addEventListener('click', openLeaderboard);
-      endLbBtn.addEventListener('click', openLeaderboard);
-      lbCloseBtn.addEventListener('click', () => {
-        hapticImpact('light');
-        lbOverlay.classList.add('hidden');
+      document.getElementById('saveResultBtn').addEventListener('click', () => {
+        const card = document.createElement('canvas');
+        card.width = 900;
+        card.height = 520;
+        const paint = card.getContext('2d');
+        paint.fillStyle = '#141014';
+        paint.fillRect(0, 0, 900, 520);
+        paint.fillStyle = '#ff343d';
+        paint.fillRect(0, 0, 900, 12);
+        paint.textAlign = 'center';
+        paint.fillStyle = '#fff';
+        paint.font = 'bold 44px sans-serif';
+        paint.fillText('OCR RACE | УФА', 450, 106);
+        paint.fillStyle = '#ffd342';
+        paint.font = 'bold 112px sans-serif';
+        paint.fillText(Math.floor(distanceMeters) + ' м', 450, 257);
+        paint.fillStyle = '#fff';
+        paint.font = 'bold 36px sans-serif';
+        paint.fillText('Очки: ' + Math.floor(score) + '   ·   Рекорд: ' + bestDist + ' м', 450, 345);
+        paint.font = '28px sans-serif';
+        paint.fillText('⚡ Побьёшь мой результат?', 450, 438);
+        const link = document.createElement('a');
+        link.download = 'ocr-race-result.png';
+        link.href = card.toDataURL('image/png');
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        const status = document.getElementById('saveStatus');
+        status.hidden = false;
+        status.textContent = 'Если PNG не скачался, сделай скрин этого экрана.';
       });
 
       // Кнопка «Бросить вызов другу»
@@ -2747,7 +2704,7 @@
         const dist = Math.floor(distanceMeters);
         const sc = Math.floor(score);
         const shareText = `Я пробежал ${dist} м (${sc} очков) в OCR RACE | УФА от ROB ATHLETIC SYSTEM! Побьёшь мой рекорд?`;
-        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(SHARE_GAME_URL)}&text=${encodeURIComponent(shareText)}`;
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(location.protocol === 'https:' ? location.origin + location.pathname : SHARE_GAME_URL)}&text=${encodeURIComponent(shareText)}`;
 
         if (tg && typeof tg.openTelegramLink === 'function') {
           try {
@@ -2755,8 +2712,7 @@
             return;
           } catch (e) {}
         }
-        copyTextToClipboard(shareText + ' ' + SHARE_GAME_URL);
-        showToast('ТЕКСТ ВЫЗОВА СКОПИРОВАН В БУФЕР!', 'lime');
+        window.location.assign(shareUrl);
       });
 
       // Закрыть Mini App
