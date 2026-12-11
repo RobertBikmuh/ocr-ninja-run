@@ -1642,8 +1642,29 @@
       /* ========================================================================
          8. ДЕЙСТВИЯ АТЛЕТА (ПРЫЖОК, ДВОЙНОЙ ПРЫЖОК, ПОДКАТ)
          ======================================================================== */
+      const barCourses = [
+        { label: 'ЛЕСЕНКА ↑↓', heights: [65, 82, 102, 82, 65] },
+        { label: 'НИЗКИЙ РУКОХОД', heights: [60, 60, 60, 60, 60] },
+        { label: 'ПОДЪЁМ · 4 НАЖАТИЯ', heights: [65, 81, 97, 113, 129], climb: true },
+        { label: 'ВЫСОКИЙ · ПРЫЖОК ×2', heights: [202, 202, 202, 202, 202], high: true }
+      ];
+
+      function barHeight(o, step) {
+        return o.course.heights[step] * S;
+      }
+
       function doJump() {
         if (state !== 'playing') return;
+        const climb = obstacles.find(o => o.type === 'monkey_bars' && o.attached && o.course.climb);
+        if (climb) {
+          if (climb.step < climb.course.heights.length - 1) {
+            climb.step++;
+            Sound.jump();
+            hapticImpact('light');
+          }
+          return;
+        }
+        if (player.isHanging) return;
 
         if (player.isSliding) {
           player.isSliding = false;
@@ -1686,6 +1707,12 @@
 
       function doSlide() {
         if (state !== 'playing') return;
+        for (const obstacle of obstacles) {
+          if (obstacle.attached) {
+            obstacle.attached = false;
+            obstacle.released = true;
+          }
+        }
 
         player.isHanging = false;
         if (!player.onGround) {
@@ -1756,24 +1783,13 @@
             spawnCollectible(startX + w * 0.5, groundY - 18 * S, Math.random() < 0.28 ? 'star' : 'chalk');
           }
         } else if (roll < 0.77) {
-          // 3. Рукоход / кольца сверху (тратят шкалу ХВАТА при прохождении или хвате)
-          const clearance = 42 * S;
-          const w = (138 + Math.random() * 44) * S;
-          const h = 38 * S;
+          const course = barCourses[Math.floor(Math.random() * barCourses.length)];
+          const w = (course.climb ? 310 : 200) * S;
           obstacles.push({
-            type: 'monkey_bars',
-            x: startX,
-            y: groundY - clearance - h,
-            w,
-            h,
-            passed: false,
-            gripBonusGiven: false
+            type: 'monkey_bars', course, x: startX, y: groundY - course.heights[0] * S,
+            w, h: 12 * S, passed: false, attached: false, step: 0
           });
-          // Мешочек магнезии прямо перед или после рукохода, и звезда на кольцах
-          spawnCollectible(startX - 38 * S, groundY - 46 * S, 'chalk');
-          if (Math.random() < 0.7) {
-            spawnCollectible(startX + w * 0.5, groundY - clearance - h - 22 * S, 'star');
-          }
+          spawnCollectible(startX - 38 * S, groundY - 38 * S, 'chalk');
         } else {
           // 4. Высокая стена OCR (требует двойного прыжка)
           const w = 44 * S;
@@ -1999,6 +2015,20 @@
           // Засчитываем чистое преодоление для комбо
           if (!o.passed && o.x + o.w < player.x - 16 * S) {
             o.passed = true;
+            if (o.type === 'monkey_bars') {
+              const cleared = o.attached && (!o.course.climb || o.step === o.course.heights.length - 1);
+              o.attached = false;
+              if (!cleared) {
+                combo = 0;
+                inFlow = false;
+                spawnPopup(player.x, player.y - 65 * S, 'РУКОХОД ПРОПУЩЕН', '#ff343d');
+                continue;
+              }
+              const points = 30 * mult;
+              score += points;
+              bonusPoints += points;
+              spawnPopup(player.x, player.y - 65 * S, 'РУКОХОД +' + points, '#ffd342');
+            }
             combo++;
             if (combo > maxCombo) maxCombo = combo;
             if (combo === 5 && !inFlow) {
@@ -2010,28 +2040,24 @@
           }
 
           if (o.type === 'monkey_bars') {
-            // Зона рукохода: если игрок внутри по X и НЕ в подкате — он проходит зону хвата
-            const inX = player.x > o.x && player.x < o.x + o.w;
-            if (inX && !player.isSliding) {
-              hangingNow = true;
-              // Цепляемся за кольца / проходим рукоход — тратим хват!
-              grip = Math.max(0, grip - 30 * dt);
-              if (player.y < o.y + o.h + 46 * S) {
-                // Мягко держим атлета на уровне колец
-                player.y = o.y + o.h + 38 * S;
+            const progress = (player.x - o.x) / o.w;
+            if (!o.passed && progress >= 0 && !o.released) {
+              const reachesHigh = player.jumpsUsed === 2 && groundY - player.y >= barHeight(o, 0) - 62 * S;
+              if (player.isSliding || (o.attached && grip <= 0)) {
+                o.attached = false;
+                o.released = true;
+              } else if (grip > 0 && (o.attached || (progress < 0.6 && (!o.course.high || reachesHigh)))) {
+                o.attached = true;
+                hangingNow = true;
+                grip = Math.max(0, grip - 23 * dt);
+                const step = o.course.climb ? o.step : Math.min(4, Math.floor(progress * 5));
+                const targetY = groundY - barHeight(o, step) + 53 * S;
+                player.y += (targetY - player.y) * Math.min(1, dt * 30);
                 player.vy = 0;
                 player.onGround = false;
-                player.jumpsUsed = 1;
-              }
-              if (!o.gripBonusGiven) {
-                o.gripBonusGiven = true;
-                const pts = 30 * mult;
-                bonusPoints += pts;
-                score += pts;
-                spawnPopup(player.x, o.y - 14 * S, `РУКОХОД +${pts}`, '#ffd342');
-              }
-              if (grip <= 0 && Math.random() < 0.08) {
-                spawnPopup(player.x, o.y - 28 * S, 'НЕТ МАГНЕЗИИ!', '#ff2e4c');
+                player.isFlipping = false;
+                player.flipAngle = 0;
+                player.jumpsUsed = 2;
               }
             }
           } else if (o.type === 'mud_pit') {
@@ -2326,33 +2352,27 @@
             ctx.restore();
           } else if (o.type === 'monkey_bars') {
             ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-            ctx.lineWidth = 2.2 * S;
-            ctx.beginPath();
-            ctx.moveTo(o.x + 12 * S, 0);
-            ctx.lineTo(o.x + 12 * S, o.y);
-            ctx.moveTo(o.x + o.w - 12 * S, 0);
-            ctx.lineTo(o.x + o.w - 12 * S, o.y);
-            ctx.stroke();
-
-            ctx.fillStyle = '#1e2534';
-            ctx.fillRect(o.x, o.y, o.w, 16 * S);
-            ctx.fillStyle = '#ff343d';
-            ctx.fillRect(o.x, o.y + 14 * S, o.w, 4 * S);
-
-            const rings = Math.max(3, Math.floor(o.w / (32 * S)));
-            ctx.strokeStyle = '#ffd342';
-            ctx.lineWidth = 2.6 * S;
-            for (let r = 0; r < rings; r++) {
-              const rx = o.x + (o.w / (rings + 1)) * (r + 1);
+            for (let step = 0; step < o.course.heights.length; step++) {
+              const width = o.w / o.course.heights.length;
+              const x = o.x + width * step;
+              const y = groundY - barHeight(o, step);
+              ctx.fillStyle = '#ff343d';
+              ctx.fillRect(x, y - 10 * S, width, 5 * S);
+              if (step > 0) {
+                const previousY = groundY - barHeight(o, step - 1);
+                ctx.fillRect(x, Math.min(y, previousY) - 10 * S, 4 * S, Math.abs(y - previousY) + 5 * S);
+              }
+              ctx.strokeStyle = step === o.step && o.attached ? '#fff' : '#ffd342';
+              ctx.lineWidth = 2.5 * S;
               ctx.beginPath();
-              ctx.moveTo(rx, o.y + 18 * S);
-              ctx.lineTo(rx, o.y + 24 * S);
-              ctx.stroke();
-              ctx.beginPath();
-              ctx.arc(rx, o.y + 30 * S, 6.5 * S, 0, Math.PI * 2);
+              ctx.arc(x + width / 2, y, 5 * S, 0, Math.PI * 2);
               ctx.stroke();
             }
+            ctx.textAlign = 'center';
+            ctx.font = 'bold ' + Math.round(12 * S) + 'px sans-serif';
+            ctx.fillStyle = '#fff';
+            const label = o.course.climb && o.attached ? '↑ ПРЫЖОК · ' + o.step + '/4' : o.course.label;
+            ctx.fillText(label, o.x + o.w / 2, groundY - Math.max(...o.course.heights) * S - 18 * S);
             ctx.restore();
           }
         }
