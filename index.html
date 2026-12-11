@@ -1999,7 +1999,13 @@
 
         // Спавн препятствий
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && !everestReady) {
+        // Считаем зазор от конца рукохода до начала следующего препятствия.
+        // Секунда на максимальном темпе покрывает падение и подготовку к прыжку.
+        const nextObstacleX = W + 80 * S;
+        const landingGap = baseSpeed * 1.35;
+        const hasLandingGap = obstacles.every(o =>
+          o.type !== 'monkey_bars' || nextObstacleX - (o.x + o.w) >= landingGap);
+        if (spawnTimer <= 0 && !everestReady && hasLandingGap) {
           spawnObstaclePattern();
           const minGap = Math.max(0.78, 1.42 - gameTime * 0.01);
           const maxGap = Math.max(1.12, 1.98 - gameTime * 0.012);
