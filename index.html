@@ -1,1003 +1,935 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>OCR RACE | УФА — ROB ATHLETIC SYSTEM</title>
-  <!-- Telegram Mini App SDK -->
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    /* ==========================================================================
-       БАЗОВЫЕ ПЕРЕМЕННЫЕ И СТИЛИ ROB ATHLETIC SYSTEM
-       ========================================================================== */
-    :root {
-      --bg-dark: #0b0e14;
-      --bg-panel: rgba(14, 18, 26, 0.94);
-      --orange: #ff5500;
-      --orange-glow: rgba(255, 85, 0, 0.45);
-      --lime: #b8ff00;
-      --lime-glow: rgba(184, 255, 0, 0.35);
-      --gold: #ffd000;
-      --gold-glow: rgba(255, 208, 0, 0.4);
-      --danger: #ff2e4c;
-      --text-main: #f4f7fb;
-      --text-muted: #93a0b5;
-      --border: rgba(255, 255, 255, 0.12);
-      --safe-top: env(safe-area-inset-top, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    html, body {
-      width: 100%;
-      height: 100dvh;
-      overflow: hidden;
-      background-color: var(--bg-dark);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      touch-action: none;
-      overscroll-behavior: none;
-    }
-
-    #app {
-      position: relative;
-      width: 100%;
-      height: 100dvh;
-      overflow: hidden;
-      background: var(--bg-dark);
-    }
-
-    #gameCanvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-
-    /* ==========================================================================
-       ВЕРХНЯЯ ПАНЕЛЬ (HUD)
-       ========================================================================== */
-    .hud {
-      position: absolute;
-      top: calc(10px + var(--safe-top));
-      left: 12px;
-      right: 12px;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-      pointer-events: none;
-      z-index: 10;
-    }
-
-    .hud-left {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-width: calc(100% - 56px);
-    }
-
-    .score-card {
-      background: rgba(11, 14, 20, 0.8);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 6px 11px;
-      display: flex;
-      align-items: baseline;
-      gap: 12px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-    }
-
-    .score-block {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .score-label {
-      font-size: 8.5px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-
-    .score-value {
-      font-size: 18px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      line-height: 1.1;
-      color: var(--text-main);
-    }
-
-    .score-value.dist { color: var(--orange); }
-    .score-value.best { font-size: 14px; color: var(--lime); }
-
-    /* Шкала хвата (GRIP) */
-    .grip-box {
-      background: rgba(11, 14, 20, 0.8);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 5px 9px;
-      width: 178px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .grip-box.low {
-      border-color: rgba(255, 46, 76, 0.8);
-      box-shadow: 0 0 14px rgba(255, 46, 76, 0.45);
-      animation: pulseWarn 0.55s infinite alternate;
-    }
-
-    @keyframes pulseWarn {
-      from { transform: scale(1); }
-      to { transform: scale(1.03); }
-    }
-
-    .grip-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 9px;
-      font-weight: 900;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-
-    .grip-title { color: #d9e2ef; }
-    .grip-pct { color: var(--lime); font-variant-numeric: tabular-nums; }
-    .grip-box.low .grip-pct { color: var(--danger); }
-
-    .grip-track {
-      width: 100%;
-      height: 7px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .grip-fill {
-      height: 100%;
-      width: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--orange), var(--lime));
-      transition: width 0.09s linear, background 0.2s ease;
-    }
-
-    .grip-box.low .grip-fill {
-      background: linear-gradient(90deg, #ff1e42, #ff6b00);
-    }
-
-    /* Бейджи биома и комбо */
-    .pills-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .biome-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: rgba(11, 14, 20, 0.78);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 3px 9px;
-      font-size: 9.5px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      color: #dce4f2;
-    }
-
-    .biome-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--orange);
-      box-shadow: 0 0 8px var(--orange);
-    }
-
-    .flow-pill {
-      display: none;
-      align-items: center;
-      gap: 4px;
-      background: linear-gradient(135deg, var(--orange), var(--gold));
-      color: #0b0e14;
-      border-radius: 999px;
-      padding: 3px 9px;
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      box-shadow: 0 0 14px var(--gold-glow);
-      animation: pulseWarn 0.45s infinite alternate;
-    }
-
-    .flow-pill.active { display: inline-flex; }
-
-    /* Кнопка звука */
-    .sound-btn {
-      pointer-events: auto;
-      width: 42px;
-      height: 42px;
-      border-radius: 13px;
-      border: 1px solid var(--border);
-      background: rgba(11, 14, 20, 0.8);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: var(--text-main);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: transform 0.12s ease;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-      flex-shrink: 0;
-    }
-
-    .sound-btn:active { transform: scale(0.9); }
-    .sound-btn.muted { color: var(--text-muted); }
-
-    /* Всплывающее уведомление сверху (Тост) */
-    .toast {
-      position: absolute;
-      top: calc(114px + var(--safe-top));
-      left: 50%;
-      transform: translateX(-50%) translateY(-12px) scale(0.94);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 40;
-      background: linear-gradient(135deg, rgba(255, 85, 0, 0.96), rgba(220, 60, 0, 0.96));
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      border-radius: 999px;
-      padding: 7px 16px;
-      font-size: 11.5px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      box-shadow: 0 8px 28px var(--orange-glow);
-      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-      white-space: nowrap;
-      max-width: 92vw;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0) scale(1);
-    }
-
-    .toast.lime {
-      background: linear-gradient(135deg, #9ce600, #b8ff00);
-      color: #0b0e14;
-      box-shadow: 0 8px 26px var(--lime-glow);
-    }
-
-    .toast.gold {
-      background: linear-gradient(135deg, #ffae00, #ffd000);
-      color: #0b0e14;
-      box-shadow: 0 8px 26px var(--gold-glow);
-    }
-
-    /* ==========================================================================
-       КРУПНЫЕ КНОПКИ УПРАВЛЕНИЯ ВНИЗУ ЭКРАНА
-       ========================================================================== */
-    .controls-bar {
-      position: absolute;
-      bottom: calc(14px + var(--safe-bottom));
-      left: 14px;
-      right: 14px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      pointer-events: none;
-      z-index: 12;
-      opacity: 0;
-      transform: translateY(14px);
-      transition: opacity 0.22s ease, transform 0.22s ease;
-    }
-
-    .controls-bar.visible {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    .ctrl-btn {
-      pointer-events: auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      height: 60px;
-      border-radius: 18px;
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
-    }
-
-    .ctrl-btn.slide-btn {
-      border: 1.5px solid rgba(184, 255, 0, 0.55);
-      background: rgba(14, 24, 14, 0.72);
-      color: var(--lime);
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(184, 255, 0, 0.14);
-    }
-
-    .ctrl-btn.slide-btn:active,
-    .ctrl-btn.slide-btn.active {
-      transform: scale(0.95);
-      background: rgba(184, 255, 0, 0.26);
-      box-shadow: 0 0 22px var(--lime-glow);
-    }
-
-    .ctrl-btn.jump-btn {
-      border: 1.5px solid rgba(255, 85, 0, 0.65);
-      background: rgba(34, 18, 12, 0.74);
-      color: #ff8c52;
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 14px rgba(255, 85, 0, 0.18);
-    }
-
-    .ctrl-btn.jump-btn:active,
-    .ctrl-btn.jump-btn.active {
-      transform: scale(0.95);
-      background: rgba(255, 85, 0, 0.3);
-      box-shadow: 0 0 22px var(--orange-glow);
-    }
-
-    /* ==========================================================================
-       ОВЕРЛЕИ (СТАРТ, QTE БЁРПИ, QTE ЭВЕРЕСТ, ФИНИШ, ЛИДЕРБОРД)
-       ========================================================================== */
-    .overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 14px;
-      background: radial-gradient(circle at 50% 25%, rgba(255, 85, 0, 0.14), rgba(11, 14, 20, 0.9) 74%);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      z-index: 20;
-      transition: opacity 0.22s ease, visibility 0.22s ease;
-    }
-
-    .overlay.hidden {
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    .card {
-      width: 100%;
-      max-width: 390px;
-      max-height: calc(100dvh - 28px - var(--safe-top) - var(--safe-bottom));
-      overflow-y: auto;
-      background: var(--bg-panel);
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      border-radius: 24px;
-      padding: 20px 18px 18px;
-      text-align: center;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 40px rgba(255, 85, 0, 0.08);
-      position: relative;
-      scrollbar-width: none;
-    }
-
-    .card::-webkit-scrollbar { display: none; }
-
-    .card::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 14%;
-      right: 14%;
-      height: 3px;
-      border-radius: 0 0 6px 6px;
-      background: linear-gradient(90deg, var(--orange), var(--lime), var(--gold));
-      box-shadow: 0 0 14px var(--orange-glow);
-    }
-
-    .brand-tag {
-      display: inline-block;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--lime);
-      background: rgba(184, 255, 0, 0.1);
-      border: 1px solid rgba(184, 255, 0, 0.28);
-      border-radius: 999px;
-      padding: 4px 11px;
-      margin-bottom: 8px;
-    }
-
-    .game-title {
-      font-size: 28px;
-      font-weight: 900;
-      letter-spacing: -0.02em;
-      line-height: 1.08;
-      text-transform: uppercase;
-      margin-bottom: 4px;
-      color: #ffffff;
-    }
-
-    .game-title span {
-      background: linear-gradient(90deg, var(--orange), var(--gold));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .greeting {
-      font-size: 12.5px;
-      color: var(--text-muted);
-      margin-bottom: 12px;
-    }
-
-    .greeting strong { color: var(--text-main); }
-
-    /* Коллекция браслетов (5 уровней) */
-    .wristbands-section {
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 16px;
-      padding: 10px 10px 9px;
-      margin-bottom: 12px;
-    }
-
-    .wb-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      margin-bottom: 8px;
-    }
-
-    .wb-header span:last-child { color: var(--gold); }
-
-    .wb-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-    }
-
-    .wb-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      opacity: 0.38;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-
-    .wb-item.unlocked { opacity: 1; }
-
-    .wb-ring {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 4px solid #555;
-      background: rgba(11, 14, 20, 0.85);
-      font-size: 12px;
-      position: relative;
-    }
-
-    .wb-item.unlocked .wb-ring {
-      box-shadow: 0 0 12px var(--ring-glow, rgba(255,255,255,0.4));
-    }
-
-    .wb-label {
-      font-size: 8.5px;
-      font-weight: 800;
-      color: #d0d9e8;
-      line-height: 1.1;
-      text-align: center;
-    }
-
-    .wb-dist {
-      font-size: 8px;
-      color: var(--text-muted);
-    }
-
-    /* Правила на старте */
-    .rules-box {
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 15px;
-      padding: 10px 12px;
-      margin-bottom: 14px;
-      font-size: 11.5px;
-      line-height: 1.5;
-      color: #d6dde9;
-      text-align: left;
-    }
-
-    .rules-box b { color: var(--lime); }
-    .rules-box .o { color: #ff8a4c; font-weight: 800; }
-    .rules-box .g { color: var(--gold); font-weight: 800; }
-
-    /* Блок секретного промокода */
-    .promo-box {
-      background: linear-gradient(135deg, rgba(184, 255, 0, 0.12), rgba(255, 208, 0, 0.1));
-      border: 1px solid rgba(184, 255, 0, 0.45);
-      border-radius: 16px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      text-align: center;
-    }
-
-    .promo-box.hidden { display: none; }
-
-    .promo-tag {
-      font-size: 10px;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--lime);
-      margin-bottom: 4px;
-    }
-
-    .promo-code-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 5px;
-    }
-
-    .promo-code {
-      font-size: 18px;
-      font-weight: 900;
-      letter-spacing: 0.14em;
-      color: var(--gold);
-      background: rgba(11, 14, 20, 0.75);
-      padding: 4px 12px;
-      border-radius: 10px;
-      border: 1px dashed rgba(255, 208, 0, 0.5);
-    }
-
-    .promo-copy-btn {
-      border: none;
-      background: var(--lime);
-      color: #0b0e14;
-      font-size: 11px;
-      font-weight: 900;
-      padding: 7px 10px;
-      border-radius: 10px;
-      cursor: pointer;
-      text-transform: uppercase;
-    }
-
-    .promo-copy-btn:active { transform: scale(0.95); }
-
-    .promo-hint {
-      font-size: 10.5px;
-      color: #d6dde9;
-      line-height: 1.3;
-    }
-
-    /* Статистика Game Over */
-    .stats-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin: 10px 0 11px;
-    }
-
-    .stat-tile {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-      padding: 8px 6px;
-    }
-
-    .stat-tile-label {
-      font-size: 9px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      margin-bottom: 2px;
-    }
-
-    .stat-tile-value {
-      font-size: 20px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-main);
-    }
-
-    .stat-tile-value.orange { color: #ff7a33; }
-    .stat-tile-value.lime { color: var(--lime); }
-    .stat-tile-value.gold { color: var(--gold); }
-
-    .new-record-badge {
-      display: inline-block;
-      margin-bottom: 4px;
-      padding: 3px 11px;
-      border-radius: 999px;
-      background: rgba(184, 255, 0, 0.16);
-      border: 1px solid rgba(184, 255, 0, 0.5);
-      color: var(--lime);
-      font-size: 10.5px;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .new-record-badge.hidden { display: none; }
-
-    /* Кнопки меню */
-    .btn-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .btn {
-      width: 100%;
-      border: none;
-      border-radius: 15px;
-      padding: 13px 14px;
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: transform 0.1s ease, filter 0.15s ease;
-    }
-
-    .btn:active { transform: scale(0.96); }
-
-    .btn-primary {
-      background: linear-gradient(135deg, var(--orange) 0%, #ff7a00 100%);
-      color: #ffffff;
-      box-shadow: 0 8px 24px var(--orange-glow);
-    }
-
-    .btn-share {
-      background: linear-gradient(135deg, #0099ff 0%, #0066dd 100%);
-      color: #ffffff;
-      font-size: 12.5px;
-      padding: 12px 12px;
-      box-shadow: 0 6px 18px rgba(0, 136, 255, 0.35);
-    }
-
-    .btn-gold {
-      background: rgba(255, 208, 0, 0.14);
-      border: 1px solid rgba(255, 208, 0, 0.45);
-      color: var(--gold);
-      font-size: 12.5px;
-      padding: 11px 12px;
-    }
-
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #d0d7e3;
-      padding: 11px 12px;
-      font-size: 12.5px;
-    }
-
-    /* ==========================================================================
-       QTE ОВЕРЛЕИ (ШТРАФНЫЕ БЁРПИ И ШТУРМ ЭВЕРЕСТА)
-       ========================================================================== */
-    .qte-overlay {
-      z-index: 30;
-      background: radial-gradient(circle at 50% 45%, rgba(255, 46, 76, 0.28), rgba(11, 14, 20, 0.88) 72%);
-    }
-
-    .qte-overlay.everest-mode {
-      background: radial-gradient(circle at 50% 45%, rgba(255, 208, 0, 0.25), rgba(11, 14, 20, 0.86) 72%);
-    }
-
-    .qte-timer-bar {
-      width: 100%;
-      height: 10px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 12px 0 8px;
-    }
-
-    .qte-timer-fill {
-      height: 100%;
-      width: 100%;
-      background: linear-gradient(90deg, var(--danger), var(--orange));
-      transition: width 0.05s linear;
-    }
-
-    .qte-progress-bar {
-      width: 100%;
-      height: 14px;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-    }
-
-    .qte-progress-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--orange), var(--lime));
-      transition: width 0.08s ease;
-    }
-
-    .qte-tap-btn {
-      width: 100%;
-      height: 92px;
-      border-radius: 22px;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      background: linear-gradient(135deg, #ff2e4c, #ff5500);
-      color: #ffffff;
-      font-size: 22px;
-      font-weight: 900;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      cursor: pointer;
-      box-shadow: 0 12px 34px rgba(255, 46, 76, 0.55);
-      animation: qtePulse 0.42s infinite alternate;
-    }
-
-    .qte-tap-btn.everest-btn {
-      background: linear-gradient(135deg, #ff7a00, #ffd000);
-      color: #0b0e14;
-      box-shadow: 0 12px 34px rgba(255, 208, 0, 0.5);
-    }
-
-    .qte-tap-btn:active {
-      transform: scale(0.93) !important;
-    }
-
-    @keyframes qtePulse {
-      from { transform: scale(1); }
-      to { transform: scale(1.035); }
-    }
-
-    /* ==========================================================================
-       МОДАЛЬНОЕ ОКНО ТАБЛИЦЫ ЛИДЕРОВ (ТОП-10 УФА)
-       ========================================================================== */
-    .lb-overlay { z-index: 35; }
-
-    .lb-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin: 12px 0 14px;
-      text-align: left;
-    }
-
-    .lb-row {
-      display: grid;
-      grid-template-columns: 28px 1fr auto auto;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 10px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 12.5px;
-    }
-
-    .lb-row.me {
-      background: rgba(255, 85, 0, 0.18);
-      border-color: rgba(255, 85, 0, 0.65);
-      box-shadow: 0 0 14px rgba(255, 85, 0, 0.25);
-    }
-
-    .lb-pos {
-      font-weight: 900;
-      color: var(--text-muted);
-      text-align: center;
-    }
-
-    .lb-row:nth-child(1) .lb-pos { color: var(--gold); }
-    .lb-row:nth-child(2) .lb-pos { color: #d8e1ec; }
-    .lb-row:nth-child(3) .lb-pos { color: #e08b4f; }
-
-    .lb-name {
-      font-weight: 800;
-      color: var(--text-main);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .lb-band-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      border: 2px solid #fff;
-      display: inline-block;
-      margin-right: 4px;
-      vertical-align: middle;
-    }
-
-    .lb-dist {
-      font-weight: 900;
-      color: var(--lime);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .lb-score {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text-muted);
-      font-variant-numeric: tabular-nums;
-      min-width: 48px;
-      text-align: right;
-    }
-  </style>
+ <meta charset="UTF-8" />
+ <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+ <title>OCR RACE | УФА — ROB ATHLETIC SYSTEM</title>
+ <!-- Telegram Mini App SDK -->
+ <script src="https://telegram.org/js/telegram-web-app.js"></script>
+ <style>
+ /* ==========================================================================
+ БАЗОВЫЕ ПЕРЕМЕННЫЕ И СТИЛИ ROB ATHLETIC SYSTEM
+ ========================================================================== */
+ :root {
+ --bg-dark: #0b0e14;
+ --bg-panel: rgba(14, 18, 26, 0.94);
+ --orange: #ff343d;
+ --orange-glow: rgba(255,52,61, 0.45);
+ --lime: #ffd342;
+ --lime-glow: rgba(255,211,66, 0.35);
+ --gold: #ffd000;
+ --gold-glow: rgba(255, 208, 0, 0.4);
+ --danger: #ff2e4c;
+ --text-main: #f4f7fb;
+ --text-muted: #93a0b5;
+ --border: rgba(255, 255, 255, 0.12);
+ --safe-top: env(safe-area-inset-top, 0px);
+ --safe-bottom: env(safe-area-inset-bottom, 0px);
+ }
+
+ * {
+ box-sizing: border-box;
+ margin: 0;
+ padding: 0;
+ -webkit-tap-highlight-color: transparent;
+ user-select: none;
+ -webkit-user-select: none;
+ }
+
+ html, body {
+ width: 100%;
+ height: 100dvh;
+ overflow: hidden;
+ background-color: var(--bg-dark);
+ color: var(--text-main);
+ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+ touch-action: none;
+ overscroll-behavior: none;
+ }
+
+ #app {
+ position: relative;
+ width: 100%;
+ height: 100dvh;
+ overflow: hidden;
+ background: var(--bg-dark);
+ }
+
+ #gameCanvas {
+ display: block;
+ width: 100%;
+ height: 100%;
+ touch-action: none;
+ }
+
+ /* ==========================================================================
+ ВЕРХНЯЯ ПАНЕЛЬ (HUD)
+ ========================================================================== */
+ .hud {
+ position: absolute;
+ top: calc(10px + var(--safe-top));
+ left: 12px;
+ right: 12px;
+ display: flex;
+ align-items: flex-start;
+ justify-content: space-between;
+ gap: 8px;
+ pointer-events: none;
+ z-index: 10;
+ }
+
+ .hud-left {
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
+ max-width: calc(100% - 56px);
+ }
+
+ .score-card {
+ background: rgba(11, 14, 20, 0.8);
+ backdrop-filter: blur(8px);
+ -webkit-backdrop-filter: blur(8px);
+ border: 1px solid var(--border);
+ border-radius: 14px;
+ padding: 6px 11px;
+ display: flex;
+ align-items: baseline;
+ gap: 12px;
+ box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+ }
+
+ .score-block {
+ display: flex;
+ flex-direction: column;
+ }
+
+ .score-label {
+ font-size: 8.5px;
+ font-weight: 800;
+ letter-spacing: 0.08em;
+ text-transform: uppercase;
+ color: var(--text-muted);
+ }
+
+ .score-value {
+ font-size: 18px;
+ font-weight: 900;
+ font-variant-numeric: tabular-nums;
+ line-height: 1.1;
+ color: var(--text-main);
+ }
+
+ .score-value.dist { color: var(--orange); }
+ .score-value.best { font-size: 14px; color: var(--lime); }
+
+ /* Шкала хвата (GRIP) */
+ .grip-box {
+ background: rgba(11, 14, 20, 0.8);
+ backdrop-filter: blur(8px);
+ -webkit-backdrop-filter: blur(8px);
+ border: 1px solid var(--border);
+ border-radius: 12px;
+ padding: 5px 9px;
+ width: 178px;
+ box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+ transition: border-color 0.2s ease, box-shadow 0.2s ease;
+ }
+
+ .grip-box.low {
+ border-color: rgba(255, 46, 76, 0.8);
+ box-shadow: 0 0 14px rgba(255, 46, 76, 0.45);
+ animation: pulseWarn 0.55s infinite alternate;
+ }
+
+ @keyframes pulseWarn {
+ from { transform: scale(1); }
+ to { transform: scale(1.03); }
+ }
+
+ .grip-header {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ font-size: 9px;
+ font-weight: 900;
+ letter-spacing: 0.07em;
+ text-transform: uppercase;
+ margin-bottom: 4px;
+ }
+
+ .grip-title { color: #d9e2ef; }
+ .grip-pct { color: var(--lime); font-variant-numeric: tabular-nums; }
+ .grip-box.low .grip-pct { color: var(--danger); }
+
+ .grip-track {
+ width: 100%;
+ height: 7px;
+ background: rgba(255, 255, 255, 0.1);
+ border-radius: 999px;
+ overflow: hidden;
+ }
+
+ .grip-fill {
+ height: 100%;
+ width: 100%;
+ border-radius: 999px;
+ background: linear-gradient(90deg, var(--orange), var(--lime));
+ transition: width 0.09s linear, background 0.2s ease;
+ }
+
+ .grip-box.low .grip-fill {
+ background: linear-gradient(90deg, #ff1e42, #ff6b00);
+ }
+
+ /* Бейджи биома и комбо */
+ .pills-row {
+ display: flex;
+ align-items: center;
+ flex-wrap: wrap;
+ gap: 6px;
+ }
+
+ .biome-pill {
+ display: inline-flex;
+ align-items: center;
+ gap: 5px;
+ background: rgba(11, 14, 20, 0.78);
+ border: 1px solid var(--border);
+ border-radius: 999px;
+ padding: 3px 9px;
+ font-size: 9.5px;
+ font-weight: 800;
+ letter-spacing: 0.05em;
+ text-transform: uppercase;
+ color: #dce4f2;
+ }
+
+ .biome-dot {
+ width: 6px;
+ height: 6px;
+ border-radius: 50%;
+ background: var(--orange);
+ box-shadow: 0 0 8px var(--orange);
+ }
+
+ .flow-pill {
+ display: none;
+ align-items: center;
+ gap: 4px;
+ background: linear-gradient(135deg, var(--orange), var(--gold));
+ color: #0b0e14;
+ border-radius: 999px;
+ padding: 3px 9px;
+ font-size: 10px;
+ font-weight: 900;
+ letter-spacing: 0.06em;
+ text-transform: uppercase;
+ box-shadow: 0 0 14px var(--gold-glow);
+ animation: pulseWarn 0.45s infinite alternate;
+ }
+
+ .flow-pill.active { display: inline-flex; }
+
+ /* Кнопка звука */
+ .sound-btn {
+ pointer-events: auto;
+ width: 42px;
+ height: 42px;
+ border-radius: 13px;
+ border: 1px solid var(--border);
+ background: rgba(11, 14, 20, 0.8);
+ backdrop-filter: blur(8px);
+ -webkit-backdrop-filter: blur(8px);
+ color: var(--text-main);
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ cursor: pointer;
+ transition: transform 0.12s ease;
+ box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+ flex-shrink: 0;
+ }
+
+ .sound-btn:active { transform: scale(0.9); }
+ .sound-btn.muted { color: var(--text-muted); }
+
+ /* Всплывающее уведомление сверху (тост) */
+ .toast {
+ position: absolute;
+ top: calc(114px + var(--safe-top));
+ left: 50%;
+ transform: translateX(-50%) translateY(-12px) scale(0.94);
+ opacity: 0;
+ pointer-events: none;
+ z-index: 40;
+ background: linear-gradient(135deg, rgba(255,52,61, 0.96), rgba(220, 60, 0, 0.96));
+ color: #ffffff;
+ border: 1px solid rgba(255, 255, 255, 0.3);
+ border-radius: 999px;
+ padding: 7px 16px;
+ font-size: 11.5px;
+ font-weight: 900;
+ letter-spacing: 0.06em;
+ text-transform: uppercase;
+ box-shadow: 0 8px 28px var(--orange-glow);
+ transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+ white-space: nowrap;
+ max-width: 92vw;
+ overflow: hidden;
+ text-overflow: ellipsis;
+ }
+
+ .toast.show {
+ opacity: 1;
+ transform: translateX(-50%) translateY(0) scale(1);
+ }
+
+ .toast.lime {
+ background: linear-gradient(135deg, #ffbd27, #ffd342);
+ color: #0b0e14;
+ box-shadow: 0 8px 26px var(--lime-glow);
+ }
+
+ .toast.gold {
+ background: linear-gradient(135deg, #ffae00, #ffd000);
+ color: #0b0e14;
+ box-shadow: 0 8px 26px var(--gold-glow);
+ }
+
+ /* ==========================================================================
+ КРУПНЫЕ КНОПКИ УПРАВЛЕНИЯ ВНИЗУ ЭКРАНА
+ ========================================================================== */
+ .controls-bar {
+ position: absolute;
+ bottom: calc(14px + var(--safe-bottom));
+ left: 14px;
+ right: 14px;
+ display: grid;
+ grid-template-columns: 1fr 1fr;
+ gap: 12px;
+ pointer-events: none;
+ z-index: 12;
+ opacity: 0;
+ transform: translateY(14px);
+ transition: opacity 0.22s ease, transform 0.22s ease;
+ }
+
+ .controls-bar.visible {
+ opacity: 1;
+ transform: translateY(0);
+ }
+
+ .ctrl-btn {
+ pointer-events: auto;
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ gap: 8px;
+ height: 60px;
+ border-radius: 18px;
+ font-size: 14px;
+ font-weight: 900;
+ letter-spacing: 0.07em;
+ text-transform: uppercase;
+ cursor: pointer;
+ backdrop-filter: blur(8px);
+ -webkit-backdrop-filter: blur(8px);
+ transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+ }
+
+ .ctrl-btn.slide-btn {
+ border: 1.5px solid rgba(255,211,66, 0.55);
+ background: rgba(14, 24, 14, 0.72);
+ color: var(--lime);
+ box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(255,211,66, 0.14);
+ }
+
+ .ctrl-btn.slide-btn:active,
+ .ctrl-btn.slide-btn.active {
+ transform: scale(0.95);
+ background: rgba(255,211,66, 0.26);
+ box-shadow: 0 0 22px var(--lime-glow);
+ }
+
+ .ctrl-btn.jump-btn {
+ border: 1.5px solid rgba(255,52,61, 0.65);
+ background: rgba(34, 18, 12, 0.74);
+ color: #ff8c52;
+ box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 0 14px rgba(255,52,61, 0.18);
+ }
+
+ .ctrl-btn.jump-btn:active,
+ .ctrl-btn.jump-btn.active {
+ transform: scale(0.95);
+ background: rgba(255,52,61, 0.3);
+ box-shadow: 0 0 22px var(--orange-glow);
+ }
+
+ /* ==========================================================================
+ ОВЕРЛЕЙ (СТАРТ, QTE БЁРПИ, QTE ЭВЕРЕСТ, ФИНИШ, ЛИДЕРБОРД)
+ ========================================================================== */
+ .overlay {
+ position: absolute;
+ inset: 0;
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ padding: 14px;
+ background: radial-gradient(circle at 50% 25%, rgba(255,52,61, 0.14), rgba(11, 14, 20, 0.9) 74%);
+ backdrop-filter: blur(8px);
+ -webkit-backdrop-filter: blur(8px);
+ z-index: 20;
+ transition: opacity 0.22s ease, visibility 0.22s ease;
+ }
+
+ .overlay.hidden {
+ opacity: 0;
+ visibility: hidden;
+ pointer-events: none;
+ }
+
+ .card {
+ width: 100%;
+ max-width: 390px;
+ max-height: calc(100dvh - 28px - var(--safe-top) - var(--safe-bottom));
+ overflow-y: auto;
+ background: var(--bg-panel);
+ border: 1px solid rgba(255, 255, 255, 0.13);
+ border-radius: 24px;
+ padding: 20px 18px 18px;
+ text-align: center;
+ box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), 0 0 40px rgba(255,52,61, 0.08);
+ position: relative;
+ scrollbar-width: none;
+ }
+
+ .card::-webkit-scrollbar { display: none; }
+
+ .card::before {
+ content: "";
+ position: absolute;
+ top: 0;
+ left: 14%;
+ right: 14%;
+ height: 3px;
+ border-radius: 0 0 6px 6px;
+ background: linear-gradient(90deg, var(--orange), var(--lime), var(--gold));
+ box-shadow: 0 0 14px var(--orange-glow);
+ }
+
+ .brand-tag {
+ display: inline-block;
+ font-size: 10px;
+ font-weight: 800;
+ letter-spacing: 0.14em;
+ text-transform: uppercase;
+ color: var(--lime);
+ background: rgba(255,211,66, 0.1);
+ border: 1px solid rgba(255,211,66, 0.28);
+ border-radius: 999px;
+ padding: 4px 11px;
+ margin-bottom: 8px;
+ }
+
+ .game-title {
+ font-size: 28px;
+ font-weight: 900;
+ letter-spacing: -0.02em;
+ line-height: 1.08;
+ text-transform: uppercase;
+ margin-bottom: 4px;
+ color: #ffffff;
+ }
+
+ .game-title span {
+ background: linear-gradient(90deg, var(--orange), var(--gold));
+ -webkit-background-clip: text;
+ -webkit-text-fill-color: transparent;
+ }
+
+ .greeting {
+ font-size: 12.5px;
+ color: var(--text-muted);
+ margin-bottom: 12px;
+ }
+
+ .greeting strong { color: var(--text-main); }
+
+ /* Коллекция браслетов (5 уровней) */
+ .wristbands-section {
+ background: rgba(255, 255, 255, 0.035);
+ border: 1px solid rgba(255, 255, 255, 0.08);
+ border-radius: 16px;
+ padding: 10px 10px 9px;
+ margin-bottom: 12px;
+ }
+
+ .wb-header {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ font-size: 10px;
+ font-weight: 800;
+ letter-spacing: 0.07em;
+ text-transform: uppercase;
+ color: var(--text-muted);
+ margin-bottom: 8px;
+ }
+
+ .wb-header span:last-child { color: var(--gold); }
+
+ .wb-grid {
+ display: grid;
+ grid-template-columns: repeat(5, 1fr);
+ gap: 6px;
+ }
+
+ .wb-item {
+ display: flex;
+ flex-direction: column;
+ align-items: center;
+ gap: 4px;
+ opacity: 0.38;
+ transition: opacity 0.2s ease, transform 0.2s ease;
+ }
+
+ .wb-item.unlocked { opacity: 1; }
+
+ .wb-ring {
+ width: 34px;
+ height: 34px;
+ border-radius: 50%;
+ display: flex;
+ align-items: center;
+ justify-content: center;
+ border: 4px solid #555;
+ background: rgba(11, 14, 20, 0.85);
+ font-size: 12px;
+ position: relative;
+ }
+
+ .wb-item.unlocked .wb-ring {
+ box-shadow: 0 0 12px var(--ring-glow, rgba(255,255,255,0.4));
+ }
+
+ .wb-label {
+ font-size: 8.5px;
+ font-weight: 800;
+ color: #d0d9e8;
+ line-height: 1.1;
+ text-align: center;
+ }
+
+ .wb-dist {
+ font-size: 8px;
+ color: var(--text-muted);
+ }
+
+ /* Правила на старте */
+ .rules-box {
+ background: rgba(255, 255, 255, 0.035);
+ border: 1px solid rgba(255, 255, 255, 0.08);
+ border-radius: 15px;
+ padding: 10px 12px;
+ margin-bottom: 14px;
+ font-size: 11.5px;
+ line-height: 1.5;
+ color: #d6dde9;
+ text-align: left;
+ }
+
+ .rules-box b { color: var(--lime); }
+ .rules-box .o { color: #ff8a4c; font-weight: 800; }
+ .rules-box .g { color: var(--gold); font-weight: 800; }
+
+ /* Статистика Game Over */
+ .stats-grid {
+ display: grid;
+ grid-template-columns: 1fr 1fr;
+ gap: 8px;
+ margin: 10px 0 11px;
+ }
+
+ .stat-tile {
+ background: rgba(255, 255, 255, 0.04);
+ border: 1px solid rgba(255, 255, 255, 0.08);
+ border-radius: 14px;
+ padding: 8px 6px;
+ }
+
+ .stat-tile-label {
+ font-size: 9px;
+ font-weight: 800;
+ letter-spacing: 0.08em;
+ text-transform: uppercase;
+ color: var(--text-muted);
+ margin-bottom: 2px;
+ }
+
+ .stat-tile-value {
+ font-size: 20px;
+ font-weight: 900;
+ font-variant-numeric: tabular-nums;
+ color: var(--text-main);
+ }
+
+ .stat-tile-value.orange { color: #ff7a33; }
+ .stat-tile-value.lime { color: var(--lime); }
+ .stat-tile-value.gold { color: var(--gold); }
+
+ .new-record-badge {
+ display: inline-block;
+ margin-bottom: 4px;
+ padding: 3px 11px;
+ border-radius: 999px;
+ background: rgba(255,211,66, 0.16);
+ border: 1px solid rgba(255,211,66, 0.5);
+ color: var(--lime);
+ font-size: 10.5px;
+ font-weight: 900;
+ letter-spacing: 0.08em;
+ text-transform: uppercase;
+ }
+
+ .new-record-badge.hidden { display: none; }
+
+ /* Кнопки меню */
+ .btn-stack {
+ display: flex;
+ flex-direction: column;
+ gap: 8px;
+ }
+
+ .btn-row {
+ display: grid;
+ grid-template-columns: 1fr 1fr;
+ gap: 8px;
+ }
+
+ .btn {
+ width: 100%;
+ border: none;
+ border-radius: 15px;
+ padding: 13px 14px;
+ font-size: 14px;
+ font-weight: 900;
+ letter-spacing: 0.06em;
+ text-transform: uppercase;
+ cursor: pointer;
+ transition: transform 0.1s ease, filter 0.15s ease;
+ }
+
+ .btn:active { transform: scale(0.96); }
+
+ .btn-primary {
+ background: linear-gradient(135deg, var(--orange) 0%, #ff7a00 100%);
+ color: #ffffff;
+ box-shadow: 0 8px 24px var(--orange-glow);
+ }
+
+ .btn-share {
+ background: linear-gradient(135deg, #0099ff 0%, #0066dd 100%);
+ color: #ffffff;
+ font-size: 12.5px;
+ padding: 12px 12px;
+ box-shadow: 0 6px 18px rgba(0, 136, 255, 0.35);
+ }
+
+ .btn-gold {
+ background: rgba(255, 208, 0, 0.14);
+ border: 1px solid rgba(255, 208, 0, 0.45);
+ color: var(--gold);
+ font-size: 12.5px;
+ padding: 11px 12px;
+ }
+
+ .btn-secondary {
+ background: rgba(255, 255, 255, 0.07);
+ border: 1px solid rgba(255, 255, 255, 0.14);
+ color: #d0d7e3;
+ padding: 11px 12px;
+ font-size: 12.5px;
+ }
+
+ /* ==========================================================================
+ QTE ОВЕРЛЕИ (ШТРАФНЫЕ БЁРПИ И ШТУРМ ЭВЕРЕСТА)
+ ========================================================================== */
+ .qte-overlay {
+ z-index: 30;
+ background: radial-gradient(circle at 50% 45%, rgba(255, 46, 76, 0.28), rgba(11, 14, 20, 0.88) 72%);
+ }
+
+ .qte-overlay.everest-mode {
+ background: radial-gradient(circle at 50% 45%, rgba(255, 208, 0, 0.25), rgba(11, 14, 20, 0.86) 72%);
+ }
+
+ .qte-timer-bar {
+ width: 100%;
+ height: 10px;
+ background: rgba(255, 255, 255, 0.12);
+ border-radius: 999px;
+ overflow: hidden;
+ margin: 12px 0 8px;
+ }
+
+ .qte-timer-fill {
+ height: 100%;
+ width: 100%;
+ background: linear-gradient(90deg, var(--danger), var(--orange));
+ transition: width 0.05s linear;
+ }
+
+ .qte-progress-bar {
+ width: 100%;
+ height: 14px;
+ background: rgba(255, 255, 255, 0.1);
+ border-radius: 999px;
+ overflow: hidden;
+ margin-bottom: 16px;
+ border: 1px solid rgba(255, 255, 255, 0.15);
+ }
+
+ .qte-progress-fill {
+ height: 100%;
+ width: 0%;
+ background: linear-gradient(90deg, var(--orange), var(--lime));
+ transition: width 0.08s ease;
+ }
+
+ .qte-tap-btn {
+ width: 100%;
+ height: 92px;
+ border-radius: 22px;
+ border: 2px solid rgba(255, 255, 255, 0.35);
+ background: linear-gradient(135deg, #ff2e4c, #ff343d);
+ color: #ffffff;
+ font-size: 22px;
+ font-weight: 900;
+ letter-spacing: 0.06em;
+ text-transform: uppercase;
+ cursor: pointer;
+ box-shadow: 0 12px 34px rgba(255, 46, 76, 0.55);
+ animation: qtePulse 0.42s infinite alternate;
+ }
+
+ .qte-tap-btn.everest-btn {
+ background: linear-gradient(135deg, #ff7a00, #ffd000);
+ color: #0b0e14;
+ box-shadow: 0 12px 34px rgba(255, 208, 0, 0.5);
+ }
+
+ .qte-tap-btn:active {
+ transform: scale(0.93) !important;
+ }
+
+ @keyframes qtePulse {
+ from { transform: scale(1); }
+ to { transform: scale(1.035); }
+ }
+
+ /* ==========================================================================
+ МОДАЛЬНОЕ ОКНО ТАБЛИЦЫ ЛИДЕРОВ (ТОП-10 УФА)
+ ========================================================================== */
+ .lb-overlay { z-index: 35; }
+
+ .lb-list {
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
+ margin: 12px 0 14px;
+ text-align: left;
+ }
+
+ .lb-row {
+ display: grid;
+ grid-template-columns: 28px 1fr auto auto;
+ align-items: center;
+ gap: 8px;
+ padding: 8px 10px;
+ border-radius: 12px;
+ background: rgba(255, 255, 255, 0.04);
+ border: 1px solid rgba(255, 255, 255, 0.06);
+ font-size: 12.5px;
+ }
+
+ .lb-row.me {
+ background: rgba(255,52,61, 0.18);
+ border-color: rgba(255,52,61, 0.65);
+ box-shadow: 0 0 14px rgba(255,52,61, 0.25);
+ }
+
+ .lb-pos {
+ font-weight: 900;
+ color: var(--text-muted);
+ text-align: center;
+ }
+
+ .lb-row:nth-child(1) .lb-pos { color: var(--gold); }
+ .lb-row:nth-child(2) .lb-pos { color: #d8e1ec; }
+ .lb-row:nth-child(3) .lb-pos { color: #e08b4f; }
+
+ .lb-name {
+ font-weight: 800;
+ color: var(--text-main);
+ overflow: hidden;
+ text-overflow: ellipsis;
+ white-space: nowrap;
+ }
+
+ .lb-band-dot {
+ width: 10px;
+ height: 10px;
+ border-radius: 50%;
+ border: 2px solid #fff;
+ display: inline-block;
+ margin-right: 4px;
+ vertical-align: middle;
+ }
+
+ .lb-dist {
+ font-weight: 900;
+ color: var(--lime);
+ font-variant-numeric: tabular-nums;
+ }
+
+ .lb-score {
+ font-size: 11px;
+ font-weight: 700;
+ color: var(--text-muted);
+ font-variant-numeric: tabular-nums;
+ min-width: 48px;
+ text-align: right;
+ }
+ </style>
 </head>
 <body>
-  <div id="app">
-    <canvas id="gameCanvas"></canvas>
+ <div id="app">
+ <canvas id="gameCanvas"></canvas>
 
-    <!-- Верхний HUD -->
-    <div class="hud">
-      <div class="hud-left">
-        <div class="score-card">
-          <div class="score-block">
-            <span class="score-label">Дистанция</span>
-            <span class="score-value dist" id="hudDist">0 м</span>
-          </div>
-          <div class="score-block">
-            <span class="score-label">Очки</span>
-            <span class="score-value" id="hudScore">0</span>
-          </div>
-          <div class="score-block">
-            <span class="score-label">Рекорд</span>
-            <span class="score-value best" id="hudBest">0 м</span>
-          </div>
-        </div>
+ <!-- Верхний HUD -->
+ <div class="hud">
+ <div class="hud-left">
+ <div class="score-card">
+ <div class="score-block">
+ <span class="score-label">Дистанция</span>
+ <span class="score-value dist" id="hudDist">0 м</span>
+ </div>
+ <div class="score-block">
+ <span class="score-label">Очки</span>
+ <span class="score-value" id="hudScore">0</span>
+ </div>
+ <div class="score-block">
+ <span class="score-label">Рекорд</span>
+ <span class="score-value best" id="hudBest">0 м</span>
+ </div>
+ </div>
 
-        <!-- Шкала хвата (GRIP) -->
-        <div class="grip-box" id="gripBox">
-          <div class="grip-header">
-            <span class="grip-title" id="gripTitle">ХВАТ (GRIP)</span>
-            <span class="grip-pct" id="gripPct">100%</span>
-          </div>
-          <div class="grip-track">
-            <div class="grip-fill" id="gripFill"></div>
-          </div>
-        </div>
+ <!-- Шкала хвата (GRIP) -->
+ <div class="grip-box" id="gripBox">
+ <div class="grip-header">
+ <span class="grip-title" id="gripTitle">ХВАТ (GRIP)</span>
+ <span class="grip-pct" id="gripPct">100%</span>
+ </div>
+ <div class="grip-track">
+ <div class="grip-fill" id="gripFill"></div>
+ </div>
+ </div>
 
-        <!-- Локация и Комбо x2 -->
-        <div class="pills-row">
-          <div class="biome-pill">
-            <span class="biome-dot" id="biomeDot"></span>
-            <span id="hudBiome">ЛЕС И ГРЯЗЬ</span>
-          </div>
-          <div class="flow-pill" id="flowPill">🔥 В ПОТОКЕ ×2</div>
-        </div>
-      </div>
+ <!-- Локация и Комбо x2 -->
+ <div class="pills-row">
+ <div class="biome-pill">
+ <span class="biome-dot" id="biomeDot"></span>
+ <span id="hudBiome">ЛЕС И БОЛОТА</span>
+ </div>
+ <div class="flow-pill" id="flowPill">🔥 В ПОТОКЕ ×2</div>
+ </div>
+ </div>
 
-      <button class="sound-btn" id="soundBtn" type="button" aria-label="Звук" title="Звук вкл/выкл">
-        <svg id="soundIconOn" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-        </svg>
-        <svg id="soundIconOff" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-          <line x1="23" y1="9" x2="17" y2="15"></line>
-          <line x1="17" y1="9" x2="23" y2="15"></line>
-        </svg>
-      </button>
-    </div>
+ <button class="sound-btn" id="soundBtn" type="button" aria-label="Звук" title="Звук вкл/выкл">
+ <svg id="soundIconOn" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+ <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+ <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+ <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+ </svg>
+ <svg id="soundIconOff" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+ <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+ <line x1="23" y1="9" x2="17" y2="15"></line>
+ <line x1="17" y1="9" x2="23" y2="15"></line>
+ </svg>
+ </button>
+ </div>
 
-    <!-- Всплывающий тост -->
-    <div class="toast" id="toastEl">НОВЫЙ ЭТАП!</div>
+ <!-- Всплывающий тост -->
+ <div class="toast" id="toastEl">НОВЫЙ ЭТАП!</div>
 
-    <!-- Нижняя панель кнопок управления -->
-    <div class="controls-bar" id="controlsBar">
-      <button class="ctrl-btn slide-btn" id="slideBtn" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-        ПРИСЕД
-      </button>
-      <button class="ctrl-btn jump-btn" id="jumpBtn" type="button">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="18 15 12 9 6 15"></polyline>
-        </svg>
-        ПРЫЖОК
-      </button>
-    </div>
+ <!-- Нижняя панель кнопок управления -->
+ <div class="controls-bar" id="controlsBar">
+ <button class="ctrl-btn slide-btn" id="slideBtn" type="button">
+ <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="6 9 12 15 18 9"></polyline>
+ </svg>
+ ПРИСЕДАНИЯ
+ </button>
+ <button class="ctrl-btn jump-btn" id="jumpBtn" type="button">
+ <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+ <polyline points="18 15 12 9 6 15"></polyline>
+ </svg>
+ ПРЫЖОК
+ </button>
+ </div>
 
-    <!-- Стартовый экран -->
-    <div class="overlay" id="startOverlay">
-      <div class="card">
-        <div class="brand-tag">ROB ATHLETIC SYSTEM | OCR УФА</div>
-        <h1 class="game-title">OCR <span>RACE</span> | УФА</h1>
-        <p class="greeting">Готов к полосе, <strong id="playerGreeting">Атлет</strong>?</p>
+ <!-- Стартовый экран -->
+ <div class="overlay" id="startOverlay">
+ <div class="card">
+ <div class="brand-tag">ROB ATHLETIC SYSTEM | OCR УФА</div>
+ <h1 class="game-title">OCR <span>RACE</span> | УФА</h1>
+ <p class="greeting">Готов к полосе, <strong id="playerGreeting">Атлет</strong>?</p>
 
-        <!-- Коллекция браслетов -->
-        <div class="wristbands-section">
-          <div class="wb-header">
-            <span>Браслеты OCR</span>
-            <span id="startBestLabel">Рекорд: 0 м</span>
-          </div>
-          <div class="wb-grid" id="startWristbands"></div>
-        </div>
+ <!-- Коллекция браслетов -->
+ <div class="wristbands-section">
+ <div class="wb-header">
+ <span>Браслеты OCR</span>
+ <span id="startBestLabel">Рекорд: 0 м</span>
+ </div>
+ <div class="wb-grid" id="startWristbands"></div>
+ </div>
 
-        <!-- Промокод в профиле, если уже открыт -->
-        <div class="promo-box hidden" id="startPromoBox">
-          <div class="promo-tag">🎁 Секретный бонус открыт (500+ м)</div>
-          <div class="promo-code-row">
-            <span class="promo-code">ROBNINJA</span>
-            <button class="promo-copy-btn" data-copy-promo type="button">Копировать</button>
-          </div>
-          <div class="promo-hint">Покажи тренеру или введи в боте ROB ATHLETIC SYSTEM</div>
-        </div>
+ 
 
-        <div class="rules-box">
-          • <span class="o">Прыжок ×2</span> — грязь, брёвна и высокая стена.<br />
-          • <b>Присед / подкат</b> — колючая проволока и низкие барьеры.<br />
-          • <b>Рукоход</b> тратит <b>ХВАТ</b> — собирай мешочки магнезии (+35%)!<br />
-          • Каждые <span class="g">500 м</span> — штурм рампы <b>«ЭВЕРЕСТ»</b> и новая локация!
-        </div>
+ <div class="rules-box">Трасса: трава → песок (−10% к скорости) → курумник.<br />
+ • <span class="o">Прыжок ×2</span> — грязь, брёвна, валуны и высокая стена.<br />
+ • <b>Присед / подкат</b> — колючая проволока и низкие барьеры.<br />
+ • <b>Рукоход</b> тратит <b>ХВАТ</b> — собирай мешочки магнезии (+35%)!<br />
+ • Каждые <span class="g">500 м</span> — штурм рампы <b>«ЭВЕРЕСТ»</b> и новая локация!
+ </div>
 
-        <div class="btn-stack">
-          <button class="btn btn-primary" id="startBtn" type="button">НА СТАРТ!</button>
-          <button class="btn btn-gold" id="startLbBtn" type="button">🏆 ТОП-10 УФА</button>
-        </div>
-      </div>
-    </div>
+ <div class="btn-stack">
+ <button class="btn btn-primary" id="startBtn" type="button">НАЧАТЬ!</button>
+ <button class="btn btn-gold" id="startLbBtn" type="button">🏆 ТОП-10 УФА</button>
+ </div>
+ </div>
+ </div>
 
-    <!-- Оверлей: ШТРАФНЫЕ БЁРПИ (Второй шанс) -->
-    <div class="overlay qte-overlay hidden" id="burpeeOverlay">
-      <div class="card">
-        <div class="brand-tag" style="color:#ff5e78; border-color:rgba(255,46,76,0.45); background:rgba(255,46,76,0.12);">ВТОРОЙ ШАНС • 1 РАЗ ЗА ЗАБЕГ</div>
-        <h2 class="game-title" style="font-size:24px;">ШТРАФНЫЕ <span>БЁРПИ!</span></h2>
-        <p class="greeting" style="margin-bottom:4px;">Спаси забег! Сделай 10 бёрпи за <strong id="burpeeTimeLeft">3.5с</strong></p>
+ <!-- Оверлей: ШТРАФНЫЕ БЁРПИ (Второй шанс) -->
+ <div class="overlay qte-overlay hidden" id="burpeeOverlay">
+ <div class="card">
+ <div class="brand-tag" style="color:#ff5e78; border-color:rgba(255,46,76,0.45); background:rgba(255,46,76,0.12);">ВТОРОЙ ШАНС • 1 РАЗ ЗА ЗАБЕГ</div>
+ <h2 class="game-title" style="font-size:24px;">ШТРАФНЫЕ <span>БЁРПИ!</span></h2>
+ <p class="greeting" style="margin-bottom:4px;">Спаси забег! Сделай 10 бёрпи за <strong id="burpeeTimeLeft">3,5 с</strong></p>
 
-        <div class="qte-timer-bar">
-          <div class="qte-timer-fill" id="burpeeTimerFill"></div>
-        </div>
-        <div class="qte-progress-bar">
-          <div class="qte-progress-fill" id="burpeeProgressFill"></div>
-        </div>
+ <div class="qte-timer-bar">
+ <div class="qte-timer-fill" id="burpeeTimerFill"></div>
+ </div>
+ <div class="qte-progress-bar">
+ <div class="qte-progress-fill" id="burpeeProgressFill"></div>
+ </div>
 
-        <button class="qte-tap-btn" id="burpeeTapBtn" type="button">БЁРПИ! (0/10)</button>
-      </div>
-    </div>
+ <button class="qte-tap-btn" id="burpeeTapBtn" type="button">БЁРПИ! (0/10)</button>
+ </div>
+ </div>
 
-    <!-- Оверлей: ШТУРМ ЭВЕРЕСТА (Каждые 500м) -->
-    <div class="overlay qte-overlay everest-mode hidden" id="everestOverlay">
+ <!-- Оверлей: ШТУРМ ЭВЕРЕСТА (каждые 500 м) -->
+ <div class="overlay qte-overlay everest-mode hidden" id="everestOverlay">
       <div class="card">
         <div class="brand-tag" style="color:var(--gold); border-color:rgba(255,208,0,0.45); background:rgba(255,208,0,0.12);">БОСС-РАМПА • <span id="everestMark">500 М</span></div>
         <h2 class="game-title" style="font-size:24px;">ШТУРМ <span>ЭВЕРЕСТА!</span></h2>
@@ -1049,15 +981,7 @@
           <div class="wb-grid" id="endWristbands"></div>
         </div>
 
-        <!-- Секретный промокод (открывается при 500+ м) -->
-        <div class="promo-box hidden" id="endPromoBox">
-          <div class="promo-tag">🎁 ПРОМОКОД ЗА ЗЕЛЁНЫЙ БРАСЛЕТ (500+ м)</div>
-          <div class="promo-code-row">
-            <span class="promo-code">ROBNINJA</span>
-            <button class="promo-copy-btn" data-copy-promo type="button">Скопировать</button>
-          </div>
-          <div class="promo-hint">Покажи тренеру или введи в боте ROB ATHLETIC SYSTEM</div>
-        </div>
+        
 
         <div class="btn-stack">
           <button class="btn btn-primary" id="restartBtn" type="button">ЕЩЁ ЗАБЕГ</button>
@@ -1236,16 +1160,16 @@
          ======================================================================== */
       const WRISTBANDS = [
         { minDist: 0,    name: 'Новичок',     color: '#f4f7fb', glow: 'rgba(244,247,251,0.7)' },
-        { minDist: 250,  name: 'Боец',        color: '#ff5500', glow: 'rgba(255,85,0,0.85)' },
+        { minDist: 250,  name: 'Боец',        color: '#ff343d', glow: 'rgba(255,52,61,0.85)' },
         { minDist: 500,  name: 'Атлет OCR',   color: '#22e568', glow: 'rgba(34,229,104,0.85)' },
         { minDist: 1000, name: 'Профи',       color: '#1e90ff', glow: 'rgba(30,144,255,0.85)' },
         { minDist: 1500, name: 'Суперниндзя', color: '#1b1f29', glow: 'rgba(255,208,0,0.9)', rim: '#ffd000' }
       ];
 
       const BIOMES = [
-        { name: 'ЛЕС И ГРЯЗЬ', dot: '#ff5500' },
-        { name: 'НЕОНОВЫЙ НИНДЗЯ-ЗАЛ ROB', dot: '#b8ff00' },
-        { name: 'ФИНАЛЬНАЯ АРЕНА СУПЕРНИНДЗЯ', dot: '#ffd000' }
+        { name: 'ЗЕЛЁНАЯ ТРАВА', dot: '#52bd54', surface: '#294628', dust: '#70b65d', pace: 1 },
+        { name: 'ПЕСОК', dot: '#ffd342', surface: '#a97a40', dust: '#e6bf78', pace: 0.9 },
+        { name: 'КУРУМНИК', dot: '#ff5353', surface: '#45444a', dust: '#a09da4', pace: 1 }
       ];
 
       const DEFAULT_LEADERBOARD = [
@@ -1345,8 +1269,6 @@
       const startBestLabel = document.getElementById('startBestLabel');
       const startWristbands = document.getElementById('startWristbands');
       const endWristbands = document.getElementById('endWristbands');
-      const startPromoBox = document.getElementById('startPromoBox');
-      const endPromoBox = document.getElementById('endPromoBox');
 
       const startBtn = document.getElementById('startBtn');
       const restartBtn = document.getElementById('restartBtn');
@@ -1428,9 +1350,6 @@
         startBestLabel.textContent = 'Рекорд: ' + bestDist + ' м';
         renderWristbandGrid(startWristbands, bestDist);
         renderWristbandGrid(endWristbands, bestDist);
-        const promoUnlocked = bestDist >= 500;
-        startPromoBox.classList.toggle('hidden', !promoUnlocked);
-        endPromoBox.classList.toggle('hidden', !promoUnlocked);
       }
 
       function openLeaderboard() {
@@ -1579,7 +1498,7 @@
 
       function initArenaConfetti() {
         arenaConfetti = [];
-        const colors = ['#ffd000', '#ff5500', '#b8ff00', '#ffffff'];
+        const colors = ['#ffd000', '#ff343d', '#ffd342', '#ffffff'];
         for (let i = 0; i < 36; i++) {
           arenaConfetti.push({
             x: Math.random() * W,
@@ -1710,7 +1629,7 @@
           obstacles = obstacles.filter(o => o.x > player.x + 170 * S);
           Sound.flowOn();
           hapticNotify('success');
-          spawnParticles(player.x, player.y - 30 * S, '#b8ff00', 22, 1.1);
+          spawnParticles(player.x, player.y - 30 * S, '#ffd342', 22, 1.1);
           showToast('БЁРПИ ЗАСЧИТАНЫ! +50% ХВАТА', 'lime');
           updateHUD();
         }
@@ -1765,8 +1684,7 @@
 
         // Переходим к следующему этапу
         nextEverestDist += 500;
-        const newBiome = Math.min(2, Math.floor(distanceMeters / 500));
-        biomeIndex = newBiome;
+        
 
         if (success) {
           const pts = inFlow ? 600 : 300;
@@ -1775,8 +1693,8 @@
           Sound.everestWin();
           hapticNotify('success');
           spawnParticles(W * 0.5, H * 0.35, '#ffd000', 30, 1.4);
-          spawnParticles(W * 0.5, H * 0.35, '#ff5500', 22, 1.2);
-          spawnParticles(W * 0.5, H * 0.35, '#b8ff00', 22, 1.2);
+          spawnParticles(W * 0.5, H * 0.35, '#ff343d', 22, 1.2);
+          spawnParticles(W * 0.5, H * 0.35, '#ffd342', 22, 1.2);
           showToast(`ЭВЕРЕСТ ВЗЯТ! +${pts} • ${BIOMES[biomeIndex].name}`, 'gold');
         } else {
           combo = 0;
@@ -1801,8 +1719,8 @@
         Sound.crash();
         hapticNotify('error');
 
-        spawnParticles(player.x + 10 * S, player.y - 24 * S, isMud ? '#6e4c32' : '#ff5500', 24, 1.25);
-        spawnParticles(player.x + 10 * S, player.y - 24 * S, '#b8ff00', 10, 1.0);
+        spawnParticles(player.x + 10 * S, player.y - 24 * S, isMud ? '#6e4c32' : '#ff343d', 24, 1.25);
+        spawnParticles(player.x + 10 * S, player.y - 24 * S, '#ffd342', 10, 1.0);
 
         const finalM = Math.floor(distanceMeters);
         const finalSc = Math.floor(score);
@@ -1851,7 +1769,7 @@
           player.flipAngle = 0;
           Sound.jump();
           hapticImpact('light');
-          spawnParticles(player.x, groundY, biomeIndex === 0 ? '#7a5b42' : '#b8ff00', 8, 0.7);
+          spawnParticles(player.x, groundY, biomeIndex === 0 ? '#7a5b42' : '#ffd342', 8, 0.7);
         } else if (player.jumpsUsed < 2) {
           // Проверяем шкалу хвата (Grip) для двойного прыжка
           if (grip <= 0) {
@@ -1867,7 +1785,7 @@
           player.flipAngle = 0;
           Sound.doubleJump();
           hapticImpact('medium');
-          spawnParticles(player.x, player.y - 8 * S, inFlow ? '#ffd000' : '#ff5500', 12, 0.85);
+          spawnParticles(player.x, player.y - 8 * S, inFlow ? '#ffd000' : '#ff343d', 12, 0.85);
         }
       }
 
@@ -1930,7 +1848,7 @@
           } else {
             const w = 34 * S;
             const h = 46 * S;
-            obstacles.push({ type: 'log_barrier', x: startX, y: groundY - h, w, h, passed: false });
+            obstacles.push({ type: biomeIndex === 2 ? 'boulder' : 'log_barrier', x: startX, y: groundY - h, w, h, passed: false });
             if (Math.random() < 0.7) spawnCollectible(startX + w * 0.5, groundY - 104 * S, Math.random() < 0.25 ? 'star' : 'chalk');
           }
         } else if (roll < 0.50) {
@@ -2071,7 +1989,13 @@
         // Основной геймплей
         gameTime += dt;
         const speedMul = Math.min(2.15, 1 + gameTime * 0.015);
-        let currentSpeed = baseSpeed * speedMul;
+        const course = distanceMeters / 120;
+        const zone = Math.floor(course);
+        biomeIndex = zone % BIOMES.length;
+        const previous = BIOMES[(zone + BIOMES.length - 1) % BIOMES.length];
+        const terrain = BIOMES[biomeIndex];
+        const blend = zone === 0 ? 1 : Math.min(1, (course - zone) * 24);
+        let currentSpeed = baseSpeed * speedMul * (previous.pace + (terrain.pace - previous.pace) * blend);
 
         // Замедление на рукоходе, если хват на нуле
         if (player.isHanging && grip <= 0) {
@@ -2123,7 +2047,7 @@
         if (player.isSliding) {
           player.slideTimer -= dt;
           if (player.onGround && Math.random() < 0.5) {
-            spawnParticles(player.x - 10 * S, groundY - 2 * S, biomeIndex === 0 ? '#6e4c32' : '#b8ff00', 1, 0.35);
+            spawnParticles(player.x - 10 * S, groundY - 2 * S, BIOMES[biomeIndex].dust, 1, 0.35);
           }
           if (player.slideTimer <= 0) player.isSliding = false;
         }
@@ -2205,7 +2129,7 @@
                 const pts = 30 * mult;
                 bonusPoints += pts;
                 score += pts;
-                spawnPopup(player.x, o.y - 14 * S, `РУКОХОД +${pts}`, '#b8ff00');
+                spawnPopup(player.x, o.y - 14 * S, `РУКОХОД +${pts}`, '#ffd342');
               }
               if (grip <= 0 && Math.random() < 0.08) {
                 spawnPopup(player.x, o.y - 28 * S, 'НЕТ МАГНЕЗИИ!', '#ff2e4c');
@@ -2325,177 +2249,77 @@
         ctx.restore();
       }
 
-      function drawBiomeBackground() {
-        if (biomeIndex === 0) {
-          // ЭТАП 1: ЛЕС И ГРЯЗЬ (закатное небо, сосны, оранжевая разметка)
-          const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-          sky.addColorStop(0, '#0a0d16');
-          sky.addColorStop(0.55, '#1b1622');
-          sky.addColorStop(1, '#331d19');
-          ctx.fillStyle = sky;
-          ctx.fillRect(0, 0, W, H);
-
-          // Закатное солнце / зарево
-          const sun = ctx.createRadialGradient(W * 0.74, groundY * 0.55, 8, W * 0.74, groundY * 0.55, W * 0.45);
-          sun.addColorStop(0, 'rgba(255, 110, 30, 0.25)');
-          sun.addColorStop(1, 'rgba(255, 85, 0, 0)');
-          ctx.fillStyle = sun;
-          ctx.fillRect(0, 0, W, groundY);
-
-          // Уральские горы
-          const mSpan = 260 * S;
-          const mOff = bgFar % mSpan;
-          ctx.fillStyle = '#141522';
-          ctx.beginPath();
-          ctx.moveTo(0, groundY);
-          for (let x = -mOff - mSpan; x <= W + mSpan; x += mSpan) {
-            ctx.lineTo(x, groundY);
-            ctx.lineTo(x + mSpan * 0.36, groundY - 120 * S);
-            ctx.lineTo(x + mSpan * 0.7, groundY - 76 * S);
-            ctx.lineTo(x + mSpan, groundY);
-          }
-          ctx.lineTo(W, groundY);
-          ctx.closePath();
-          ctx.fill();
-
-          // Сосны и оранжевые флажки OCR
-          const fSpan = 165 * S;
-          const fOff = bgMid % fSpan;
-          for (let x = -fOff - fSpan; x <= W + fSpan; x += fSpan) {
-            ctx.fillStyle = '#0e131c';
-            drawPine(x + 24 * S, groundY, 50 * S);
-            drawPine(x + 62 * S, groundY, 68 * S);
-            drawPine(x + 104 * S, groundY, 44 * S);
-
-            const fx = x + 138 * S;
-            ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-            ctx.lineWidth = 2 * S;
-            ctx.beginPath();
-            ctx.moveTo(fx, groundY);
-            ctx.lineTo(fx, groundY - 46 * S);
-            ctx.stroke();
-
-            ctx.fillStyle = 'rgba(255, 85, 0, 0.85)';
-            ctx.beginPath();
-            ctx.moveTo(fx, groundY - 46 * S);
-            ctx.lineTo(fx + 20 * S, groundY - 39 * S);
-            ctx.lineTo(fx, groundY - 31 * S);
-            ctx.closePath();
-            ctx.fill();
-          }
-        } else if (biomeIndex === 1) {
-          // ЭТАП 2: НЕОНОВЫЙ НИНДЗЯ-ЗАЛ ROB
-          const bg = ctx.createLinearGradient(0, 0, 0, groundY);
-          bg.addColorStop(0, '#070a11');
-          bg.addColorStop(1, '#101827');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, W, H);
-
-          // Неоновые потолочные фермы
-          const tSpan = 150 * S;
-          const tOff = bgMid % tSpan;
-          ctx.strokeStyle = 'rgba(184, 255, 0, 0.14)';
-          ctx.lineWidth = 2 * S;
-          for (let x = -tOff - tSpan; x <= W + tSpan; x += tSpan) {
-            // Колонна зала
-            ctx.fillStyle = '#121a29';
-            ctx.fillRect(x, 0, 16 * S, groundY);
-
-            // Неоновая вертикальная полоса
-            ctx.fillStyle = (Math.floor(x / tSpan) % 2 === 0) ? 'rgba(184,255,0,0.45)' : 'rgba(255,85,0,0.45)';
-            ctx.fillRect(x + 6 * S, 24 * S, 4 * S, groundY - 60 * S);
-
-            // Диагональ фермы сверху
-            ctx.beginPath();
-            ctx.moveTo(x, 42 * S);
-            ctx.lineTo(x + tSpan, 95 * S);
-            ctx.stroke();
-          }
-
-          // Надпись ROB ATHLETIC на заднике
-          ctx.save();
-          ctx.fillStyle = 'rgba(184, 255, 0, 0.055)';
-          ctx.font = `900 ${Math.round(52 * S)}px -apple-system, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillText('ROB ATHLETIC', W * 0.5, groundY * 0.52);
-          ctx.restore();
-        } else {
-          // ЭТАП 3: ФИНАЛЬНАЯ АРЕНА СУПЕРНИНДЗЯ
-          const bg = ctx.createLinearGradient(0, 0, 0, groundY);
-          bg.addColorStop(0, '#0d0a06');
-          bg.addColorStop(0.6, '#1a140a');
-          bg.addColorStop(1, '#261c0b');
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, W, H);
-
-          // Прожекторы арены
-          for (let i = 0; i < 3; i++) {
-            const bx = W * (0.2 + i * 0.3);
-            const sway = Math.sin(gameTime * 1.4 + i * 2) * 85 * S;
-            const beam = ctx.createLinearGradient(bx, 0, bx + sway, groundY);
-            beam.addColorStop(0, 'rgba(255, 208, 0, 0.22)');
-            beam.addColorStop(1, 'rgba(255, 208, 0, 0)');
-            ctx.fillStyle = beam;
-            ctx.beginPath();
-            ctx.moveTo(bx - 16 * S, 0);
-            ctx.lineTo(bx + 16 * S, 0);
-            ctx.lineTo(bx + sway + 75 * S, groundY);
-            ctx.lineTo(bx + sway - 75 * S, groundY);
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          // Конфетти-искры
-          for (let i = 0; i < arenaConfetti.length; i++) {
-            const cf = arenaConfetti[i];
-            ctx.fillStyle = cf.color;
-            ctx.globalAlpha = 0.65;
-            ctx.fillRect(cf.x, cf.y, cf.size, cf.size * 0.6);
-          }
-          ctx.globalAlpha = 1;
-        }
-      }
-
-      function drawPine(x, baseY, h) {
+      function drawStone(x, y, w, h, color) {
+        ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(x, baseY - h);
-        ctx.lineTo(x - h * 0.32, baseY);
-        ctx.lineTo(x + h * 0.32, baseY);
+        ctx.moveTo(x, y + h);
+        ctx.lineTo(x + w * 0.18, y + h * 0.27);
+        ctx.lineTo(x + w * 0.43, y);
+        ctx.lineTo(x + w * 0.78, y + h * 0.13);
+        ctx.lineTo(x + w, y + h);
         ctx.closePath();
         ctx.fill();
       }
 
-      function drawTrack() {
-        const g = ctx.createLinearGradient(0, groundY, 0, H);
-        if (biomeIndex === 0) {
-          g.addColorStop(0, '#261d17');
-          g.addColorStop(0.25, '#171413');
-          g.addColorStop(1, '#090b10');
-        } else if (biomeIndex === 1) {
-          g.addColorStop(0, '#141d2e');
-          g.addColorStop(0.3, '#0d121d');
-          g.addColorStop(1, '#080a10');
-        } else {
-          g.addColorStop(0, '#292010');
-          g.addColorStop(0.3, '#15110b');
-          g.addColorStop(1, '#090806');
+      function drawBiomeBackground() {
+        const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+        sky.addColorStop(0, '#100b0e');
+        sky.addColorStop(1, '#571a20');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, groundY);
+        const span = 240 * S;
+        for (let x = -(bgFar % span); x < W; x += span) {
+          drawStone(x, groundY - 112 * S, span * 1.15, 112 * S, '#24161b');
         }
-        ctx.fillStyle = g;
+        ctx.fillStyle = '#ffd342';
+        ctx.font = 'bold ' + Math.round(32 * S) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡', W * 0.78, groundY * 0.34);
+      }
+
+      function drawTrack() {
+        const terrain = BIOMES[biomeIndex];
+        const gradient = ctx.createLinearGradient(0, groundY, 0, H);
+        gradient.addColorStop(0, terrain.surface);
+        gradient.addColorStop(1, '#100c0e');
+        ctx.fillStyle = gradient;
         ctx.fillRect(0, groundY, W, H - groundY);
+        const span = 84 * S;
+        for (let x = -(bgNear % span); x < W; x += span) {
+          if (biomeIndex === 0) {
+            ctx.fillStyle = '#52bd54';
+            for (let blade = 0; blade < 5; blade++) {
+              const height = (3 + blade % 3 * 2) * S;
+              ctx.fillRect(x + blade * 4 * S, groundY - height, 2 * S, height);
+            }
+          } else if (biomeIndex === 1) {
+            ctx.fillStyle = '#ddb474';
+            ctx.fillRect(x, groundY + 9 * S, 24 * S, 2 * S);
+            ctx.fillRect(x + 33 * S, groundY + 16 * S, 12 * S, S);
+          } else {
+            drawStone(x, groundY + 3 * S, 24 * S, 9 * S, '#77747c');
+            drawStone(x + 37 * S, groundY + 13 * S, 17 * S, 7 * S, '#56545d');
+          }
+        }
+        drawCourseSigns();
+      }
 
-        const edgeColor = biomeIndex === 0 ? '#ff5500' : (biomeIndex === 1 ? '#b8ff00' : '#ffd000');
-        ctx.save();
-        ctx.shadowColor = edgeColor;
-        ctx.shadowBlur = 10 * S;
-        ctx.fillStyle = edgeColor;
-        ctx.fillRect(0, groundY, W, 3 * S);
-        ctx.restore();
-
-        const span = 72 * S;
-        const off = bgNear % span;
-        ctx.fillStyle = biomeIndex === 2 ? 'rgba(255,208,0,0.22)' : 'rgba(184,255,0,0.16)';
-        for (let x = -off; x < W + span; x += span) {
-          ctx.fillRect(x, groundY + 12 * S, 22 * S, 3 * S);
+      function drawCourseSigns() {
+        const spacing = 740 * S;
+        for (let x = spacing * 0.55 - bgMid % spacing; x < W + spacing; x += spacing) {
+          const y = groundY - 85 * S;
+          ctx.fillStyle = '#28191c';
+          ctx.fillRect(x + 48 * S, y, 5 * S, 85 * S);
+          ctx.fillStyle = '#121017';
+          ctx.fillRect(x, y, 102 * S, 43 * S);
+          ['#168dcc', '#ffffff', '#00a55a'].forEach((color, index) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(x + 3 * S + index * 32 * S, y + 34 * S, 32 * S, 6 * S);
+          });
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold ' + Math.round(16 * S) + 'px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('OCR UFA', x + 51 * S, y + 24 * S);
         }
       }
 
@@ -2526,12 +2350,16 @@
         for (let i = 0; i < obstacles.length; i++) {
           const o = obstacles[i];
 
-          if (o.type === 'log_barrier') {
+          if (o.type === 'boulder') {
+            drawStone(o.x, o.y, o.w, o.h, '#77747c');
+            ctx.fillStyle = '#ffd342';
+            ctx.fillRect(o.x + o.w * 0.26, o.y + 8 * S, o.w * 0.42, 3 * S);
+          } else if (o.type === 'log_barrier') {
             ctx.save();
             ctx.fillStyle = biomeIndex === 0 ? '#503724' : '#242e42';
             ctx.fillRect(o.x, o.y, o.w, o.h);
-            ctx.fillStyle = '#ff5500';
-            ctx.shadowColor = 'rgba(255,85,0,0.75)';
+            ctx.fillStyle = '#ff343d';
+            ctx.shadowColor = 'rgba(255,52,61,0.75)';
             ctx.shadowBlur = 10 * S;
             ctx.fillRect(o.x - 2 * S, o.y, o.w + 4 * S, 7 * S);
             ctx.restore();
@@ -2545,7 +2373,7 @@
             ctx.beginPath();
             ctx.ellipse(o.x + o.w * 0.5, groundY + 2 * S, o.w * 0.43, 6.5 * S, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = 'rgba(184,255,0,0.55)';
+            ctx.strokeStyle = 'rgba(255,211,66,0.55)';
             ctx.lineWidth = 1.8 * S;
             const wave = Math.sin(gameTime * 8 + o.x * 0.05) * 3 * S;
             ctx.beginPath();
@@ -2558,7 +2386,7 @@
             ctx.fillStyle = '#2e3748';
             ctx.fillRect(o.x, o.y, 6 * S, groundY - o.y);
             ctx.fillRect(o.x + o.w - 6 * S, o.y, 6 * S, groundY - o.y);
-            ctx.fillStyle = 'rgba(255, 85, 0, 0.13)';
+            ctx.fillStyle = 'rgba(255,52,61, 0.13)';
             ctx.fillRect(o.x + 6 * S, o.y, o.w - 12 * S, o.h);
 
             ctx.strokeStyle = '#d5dce8';
@@ -2573,9 +2401,9 @@
               }
               ctx.stroke();
             }
-            ctx.shadowColor = 'rgba(255,85,0,0.85)';
+            ctx.shadowColor = 'rgba(255,52,61,0.85)';
             ctx.shadowBlur = 10 * S;
-            ctx.fillStyle = '#ff5500';
+            ctx.fillStyle = '#ff343d';
             ctx.fillRect(o.x, o.y + o.h - 4 * S, o.w, 4 * S);
             ctx.restore();
           } else if (o.type === 'high_wall') {
@@ -2586,13 +2414,13 @@
             ctx.fillStyle = g;
             ctx.fillRect(o.x, o.y, o.w, o.h);
 
-            ctx.shadowColor = 'rgba(255,85,0,0.85)';
+            ctx.shadowColor = 'rgba(255,52,61,0.85)';
             ctx.shadowBlur = 12 * S;
-            ctx.fillStyle = '#ff5500';
+            ctx.fillStyle = '#ff343d';
             ctx.fillRect(o.x - 2 * S, o.y, o.w + 4 * S, 8 * S);
             ctx.shadowBlur = 0;
 
-            ctx.fillStyle = '#b8ff00';
+            ctx.fillStyle = '#ffd342';
             ctx.font = `900 ${Math.round(13 * S)}px -apple-system, sans-serif`;
             ctx.textAlign = 'center';
             ctx.fillText('×2', o.x + o.w * 0.5, o.y + 28 * S);
@@ -2610,11 +2438,11 @@
 
             ctx.fillStyle = '#1e2534';
             ctx.fillRect(o.x, o.y, o.w, 16 * S);
-            ctx.fillStyle = '#ff5500';
+            ctx.fillStyle = '#ff343d';
             ctx.fillRect(o.x, o.y + 14 * S, o.w, 4 * S);
 
             const rings = Math.max(3, Math.floor(o.w / (32 * S)));
-            ctx.strokeStyle = '#b8ff00';
+            ctx.strokeStyle = '#ffd342';
             ctx.lineWidth = 2.6 * S;
             for (let r = 0; r < rings; r++) {
               const rx = o.x + (o.w / (rings + 1)) * (r + 1);
@@ -2644,7 +2472,7 @@
             ctx.beginPath();
             ctx.arc(0, 2 * S, c.r * 0.78, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = '#b8ff00';
+            ctx.fillStyle = '#ffd342';
             ctx.fillRect(-5 * S, -c.r * 0.82, 10 * S, 4 * S);
           } else {
             ctx.shadowColor = 'rgba(255,208,0,0.9)';
@@ -2667,7 +2495,7 @@
         // Аура неуязвимости или «В потоке x2»
         if (inFlow || player.invulnTimer > 0) {
           ctx.save();
-          const auraColor = player.invulnTimer > 0 ? 'rgba(184,255,0,0.3)' : 'rgba(255,208,0,0.28)';
+          const auraColor = player.invulnTimer > 0 ? 'rgba(255,211,66,0.3)' : 'rgba(255,208,0,0.28)';
           ctx.fillStyle = auraColor;
           ctx.beginPath();
           ctx.arc(player.x, player.y - player.height * 0.45, 32 * S, 0, Math.PI * 2);
@@ -2683,7 +2511,7 @@
         for (let i = 0; i < player.afterimages.length; i++) {
           const img = player.afterimages[i];
           ctx.save();
-          ctx.fillStyle = inFlow ? `rgba(255, 208, 0, ${img.alpha * 0.5})` : `rgba(255, 85, 0, ${img.alpha * 0.48})`;
+          ctx.fillStyle = inFlow ? `rgba(255, 208, 0, ${img.alpha * 0.5})` : `rgba(255,52,61, ${img.alpha * 0.48})`;
           ctx.beginPath();
           ctx.arc(img.x, img.y, 14 * S, 0, Math.PI * 2);
           ctx.fill();
@@ -2693,11 +2521,11 @@
         // Лента повязки OCR
         if (player.ribbon.length > 1) {
           ctx.save();
-          ctx.strokeStyle = inFlow ? '#ffd000' : '#ff5500';
+          ctx.strokeStyle = inFlow ? '#ffd000' : '#ff343d';
           ctx.lineWidth = 4 * S;
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
-          ctx.shadowColor = inFlow ? 'rgba(255,208,0,0.85)' : 'rgba(255,85,0,0.75)';
+          ctx.shadowColor = inFlow ? 'rgba(255,208,0,0.85)' : 'rgba(255,52,61,0.75)';
           ctx.shadowBlur = 8 * S;
           ctx.beginPath();
           ctx.moveTo(player.ribbon[0].x, player.ribbon[0].y);
@@ -2734,7 +2562,7 @@
           ctx.stroke();
 
           ctx.fillStyle = '#151a25';
-          ctx.strokeStyle = '#b8ff00';
+          ctx.strokeStyle = '#ffd342';
           ctx.lineWidth = 2.2 * S;
           drawRoundedRect(-16 * S, -6 * S, 26 * S, 13 * S, 6 * S);
           ctx.fill();
@@ -2745,7 +2573,7 @@
           ctx.arc(-8 * S, -9 * S, 8 * S, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#ff5500';
+          ctx.fillStyle = '#ff343d';
           ctx.fillRect(-16 * S, -12 * S, 16 * S, 4 * S);
         } else {
           const legSwing = player.onGround ? Math.sin(player.runCycle) * 14 * S : (player.isHanging ? Math.sin(player.runCycle * 0.7) * 8 * S : 9 * S);
@@ -2776,7 +2604,7 @@
           ctx.stroke();
 
           ctx.fillStyle = '#161c28';
-          ctx.strokeStyle = inFlow ? '#ffd000' : '#b8ff00';
+          ctx.strokeStyle = inFlow ? '#ffd000' : '#ffd342';
           ctx.lineWidth = 2.2 * S;
           drawRoundedRect(-8 * S, -16 * S, 16 * S, 24 * S, 6 * S);
           ctx.fill();
@@ -2795,7 +2623,7 @@
           ctx.arc(2 * S, -24 * S, 8.8 * S, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = inFlow ? '#ffd000' : '#ff5500';
+          ctx.fillStyle = inFlow ? '#ffd000' : '#ff343d';
           ctx.fillRect(-7 * S, -27 * S, 18 * S, 4 * S);
 
           ctx.fillStyle = '#0b0e14';
@@ -2911,15 +2739,6 @@
       lbCloseBtn.addEventListener('click', () => {
         hapticImpact('light');
         lbOverlay.classList.add('hidden');
-      });
-
-      // Копирование промокода ROBNINJA
-      document.querySelectorAll('[data-copy-promo]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          hapticImpact('medium');
-          copyTextToClipboard('ROBNINJA');
-          showToast('ПРОМОКОД ROBNINJA СКОПИРОВАН!', 'lime');
-        });
       });
 
       // Кнопка «Бросить вызов другу»
