@@ -900,7 +900,7 @@
  • <span class="o">Прыжок ×2</span> — грязь, брёвна, валуны и высокая стена.<br />
  • <b>Присед / подкат</b> — колючая проволока и низкие барьеры.<br />
  • <b>Рукоход</b> тратит <b>ХВАТ</b> — собирай мешочки магнезии (+35%)!<br />
- • Каждые <span class="g">500 м</span> — штурм рампы <b>«ЭВЕРЕСТ»</b> и новая локация!
+ • Над рвом отпускай канат по жёлтому сигналу. Пять чистых препятствий подряд включают <b>×2</b>.
  </div>
 
  <div class="btn-stack">
@@ -1148,8 +1148,9 @@
          ======================================================================== */
       const WRISTBANDS = [
         { minDist: 0,    name: 'Новичок',     color: '#f4f7fb', glow: 'rgba(244,247,251,0.7)' },
-        { minDist: 250,  name: 'Боец',        color: '#ff343d', glow: 'rgba(255,52,61,0.85)' },
-        { minDist: 500,  name: 'Атлет OCR',   color: '#22e568', glow: 'rgba(34,229,104,0.85)' },
+        { minDist: 250,  name: 'Любитель',    color: '#ffd342', glow: 'rgba(255,211,66,0.85)' },
+        { minDist: 500,  name: 'Боец',        color: '#ff343d', glow: 'rgba(255,52,61,0.85)' },
+        { minDist: 700,  name: 'Атлет OCR',   color: '#22e568', glow: 'rgba(34,229,104,0.85)' },
         { minDist: 1000, name: 'Профи',       color: '#1e90ff', glow: 'rgba(30,144,255,0.85)' },
         { minDist: 1500, name: 'Суперниндзя', color: '#1b1f29', glow: 'rgba(255,208,0,0.9)', rim: '#ffd000' }
       ];
@@ -1344,6 +1345,14 @@
       let arenaConfetti = [];
       let spawnTimer = 0;
       let nextSection = null;
+      let ropeTrial = null;
+      let nextTrialDistance = 170;
+      const trials = [
+        { kind: 'swing', label: 'КАНАТ НАД РВОМ · ПРЫЖОК', width: 184 },
+        { kind: 'wall', label: 'СТЕНА · 5 ПЕРЕХВАТОВ', width: 155, taps: 5 },
+        { kind: 'water', label: 'ВЫСОКАЯ РАМПА · ЗАЛЕЗЬ И ПРЫГНИ', width: 260, taps: 5 },
+        { kind: 'climb', label: 'КАНАТ · ЗАЖИМ НОГАМИ', width: 120, taps: 4 }
+      ];
 
       let bgFar = 0;
       let bgMid = 0;
@@ -1435,6 +1444,8 @@
         popups = [];
         spawnTimer = 0.85;
         nextSection = null;
+        ropeTrial = null;
+        nextTrialDistance = 170;
 
         player.y = groundY;
         player.vy = 0;
@@ -1506,6 +1517,7 @@
 
       function tapBurpee() {
         if (state !== 'burpee') return;
+        spendChalk(1);
         qte.taps++;
         Sound.tapClick(360 + qte.taps * 35);
         hapticImpact('light');
@@ -1521,13 +1533,12 @@
           player.vy = 0;
           player.onGround = true;
           player.isHanging = false;
-          grip = Math.min(100, grip + 50);
           // Убираем ближайшие опасные препятствия, чтобы игрок не врезался в ту же секунду
           obstacles = obstacles.filter(o => o.x > player.x + 170 * S);
           Sound.flowOn();
           hapticNotify('success');
           spawnParticles(player.x, player.y - 30 * S, '#ffd342', 22, 1.1);
-          showToast('БЁРПИ ЗАСЧИТАНЫ! +50% ХВАТА', 'lime');
+          showToast('БЁРПИ ЗАСЧИТАНЫ!', 'lime');
           updateHUD();
         }
       }
@@ -1559,6 +1570,7 @@
 
       function tapEverest() {
         if (state !== 'everest') return;
+        spendChalk(1);
         qte.taps++;
         Sound.tapClick(440 + qte.taps * 45);
         hapticImpact('medium');
@@ -1586,7 +1598,6 @@
         if (success) {
           const pts = inFlow ? 600 : 300;
           bonusPoints += pts;
-          grip = 100;
           Sound.everestWin();
           hapticNotify('success');
           spawnParticles(W * 0.5, H * 0.35, '#ffd000', 30, 1.4);
@@ -1596,7 +1607,6 @@
         } else {
           combo = 0;
           inFlow = false;
-          grip = Math.max(grip, 40);
           Sound.noGrip();
           hapticNotify('warning');
           showToast(`ПОЧТИ ВЗЯЛ! ЭТАП: ${BIOMES[biomeIndex].name}`);
@@ -1628,7 +1638,7 @@
         finalScoreEl.textContent = finalSc;
         finalBestDistEl.textContent = bestDist + ' м';
         finalComboEl.textContent = maxCombo;
-        finalRankName.textContent = getWristbandByDist(bestDist).name;
+        finalRankName.textContent = getWristbandByDist(finalM).name;
         newRecordBadge.classList.toggle('hidden', !isNewRecord);
 
         refreshProfileUI();
@@ -1655,12 +1665,72 @@
         return o.course.heights[step] * S;
       }
 
+      function spendChalk(amount) {
+        grip = Math.max(0, grip - amount);
+      }
+
       function doJump() {
         if (state !== 'playing') return;
-        const climb = obstacles.find(o => o.type === 'monkey_bars' && o.attached && o.course.climb);
+        if (ropeTrial) {
+          const trial = ropeTrial;
+          if (trial.kind === 'water') {
+            if (trial.phase === 'climb' && grip >= 2 && trial.count < 5) {
+              spendChalk(2);
+              trial.count++;
+            } else if (trial.phase === 'ready') {
+              spendChalk(1);
+              trial.range = 0.30 + 0.64 * rampPower(trial.age);
+              trial.launchX = player.x;
+              trial.launchY = player.y;
+              trial.phase = 'dive';
+              trial.age = 0;
+            } else if (trial.phase === 'swim' && trial.count < 5) {
+              spendChalk(1);
+              trial.count++;
+            }
+            return;
+          }
+          if (trial.flight !== null) return;
+          if (trial.kind === 'swing') {
+            spendChalk(1);
+            trial.landingX = swingLandingX(trial);
+            trial.safeRelease = trial.landingX >= trial.obstacle.x + trial.obstacle.w;
+            trial.flight = 0;
+            player.isHanging = false;
+            trial.launchX = player.x;
+            trial.launchY = player.y;
+            return;
+          }
+          if (trial.kind === 'climb') {
+            if (trial.count >= trial.taps || trial.age < (trial.nextPull ?? 0)) return;
+            const fixed = ropeFootLock(trial);
+            const cost = fixed ? 1 : 3;
+            if (grip < cost) return;
+            spendChalk(cost);
+            trial.count = Math.min(trial.taps, trial.count + (fixed ? 1 : 0.5));
+            trial.nextPull = trial.age + 0.24;
+            trial.footLockUntil = fixed ? trial.nextPull : 0;
+            Sound.jump();
+            spawnPopup(player.x, player.y - 65 * S, fixed ? 'ЗАЖИМ НОГАМИ' : 'ПОДТЯНУЛСЯ РУКАМИ',
+                       fixed ? '#ffd342' : '#f4f7fb');
+            return;
+          }
+          if (trial.count >= trial.taps || grip < 2) return;
+          spendChalk(trial.kind === 'water' ? 1 : 2);
+          trial.count++;
+          Sound.jump();
+          return;
+        }
+        const climb = obstacles.find(o => o.type === 'monkey_bars' && o.attached);
         if (climb) {
-          if (climb.step < climb.course.heights.length - 1) {
-            climb.step++;
+          const reach = barReach(climb);
+          if (climb.lastPull !== reach.index && grip >= (reach.ready ? 1 : 3) &&
+              (!climb.course.climb || climb.step < climb.course.heights.length - 1)) {
+            climb.lastPull = reach.index;
+            if (climb.course.climb) climb.step++;
+            spendChalk(reach.ready ? 1 : 3);
+            if (reach.ready) score += 12;
+            spawnPopup(player.x, player.y - 65 * S, reach.ready ? 'ЧИСТЫЙ ПЕРЕХВАТ +12' : 'ПОЗДНИЙ ИЛИ РАННИЙ ХВАТ', '#ffd342');
             Sound.jump();
             hapticImpact('light');
           }
@@ -1689,14 +1759,6 @@
           hapticImpact('light');
           spawnParticles(player.x, groundY, biomeIndex === 0 ? '#7a5b42' : '#ffd342', 8, 0.7);
         } else if (player.jumpsUsed < 2) {
-          // Проверяем шкалу хвата (Grip) для двойного прыжка
-          if (grip <= 0) {
-            Sound.noGrip();
-            hapticNotify('warning');
-            spawnPopup(player.x, player.y - player.height - 8 * S, 'НЕТ МАГНЕЗИИ!', '#ff2e4c');
-            return;
-          }
-          grip = Math.max(0, grip - 6);
           player.vy = -710 * S;
           player.jumpsUsed = 2;
           player.isFlipping = true;
@@ -1708,7 +1770,7 @@
       }
 
       function doSlide() {
-        if (state !== 'playing') return;
+        if (state !== 'playing' || ropeTrial) return;
         for (const obstacle of obstacles) {
           if (obstacle.attached) {
             obstacle.attached = false;
@@ -1738,7 +1800,10 @@
         const sc = Math.floor(score);
         hudDist.textContent = m + ' м';
         hudScore.textContent = sc;
-        hudBest.textContent = Math.max(bestDist, m) + ' м';
+        const remaining = bestDist - m;
+        hudBest.textContent = remaining > 0 && remaining <= 50
+          ? 'Ещё ' + remaining + ' м'
+          : Math.max(bestDist, m) + ' м';
 
         const gInt = Math.round(grip);
         gripPct.textContent = gInt + '%';
@@ -1753,13 +1818,21 @@
         biomeDot.style.background = b.dot;
         biomeDot.style.boxShadow = `0 0 8px ${b.dot}`;
 
-        flowPill.classList.toggle('active', inFlow);
+        flowPill.classList.toggle('active', combo > 0);
+        flowPill.textContent = inFlow ? '🔥 В ПОТОКЕ ×2' : 'КОМБО ' + combo + '/5';
       }
 
       /* ========================================================================
          9. СПАВН ПРЕПЯТСТВИЙ OCR И БОНУСОВ
          ======================================================================== */
       function spawnObstaclePattern() {
+        if (distanceMeters >= nextTrialDistance && !nextSection) {
+          const trial = trials[0];
+          nextTrialDistance = distanceMeters + 240;
+          obstacles.push({ type: 'trial', ...trial, x: W + 80 * S, w: trial.width * S, passed: false });
+          spawnCollectible(W + 25 * S, groundY - 38 * S, 'chalk');
+          return;
+        }
         const section = nextSection;
         nextSection = null;
         const roll = section ? 0.6 : Math.random();
@@ -1787,7 +1860,7 @@
             spawnCollectible(startX + w * 0.5, groundY - 18 * S, Math.random() < 0.28 ? 'star' : 'chalk');
           }
         } else if (roll < 0.77) {
-          const course = section ? barCourses[section] : barCourses[Math.floor(Math.random() * barCourses.length)];
+          const course = barCourses[section || (distanceMeters >= 150 && Math.random() < 0.35 ? 3 : 1)];
           const w = (course.climb ? 310 : 200) * S;
           obstacles.push({
             type: 'monkey_bars', course, x: startX, y: groundY - course.heights[0] * S,
@@ -1804,8 +1877,6 @@
           }
         }
         if (!section && roll < 0.25 && biomeIndex === 2) nextSection = 3;
-        if (!section && roll >= 0.50 && roll < 0.77 && biomeIndex === 1 &&
-            obstacles[obstacles.length - 1].course === barCourses[1]) nextSection = 2;
       }
 
       function spawnCollectible(x, y, kind) {
@@ -1844,6 +1915,140 @@
       /* ========================================================================
          10. ИГРОВОЙ ЦИКЛ (UPDATE 60FPS)
          ======================================================================== */
+      function barReach(o) {
+        const position = Math.max(0, (player.x - o.x) / o.w * o.course.heights.length);
+        const index = Math.floor(position);
+        return { index, ready: Math.abs(position - index - 0.52) < 0.23 };
+      }
+
+      function swingLandingX(trial) {
+        const rate = Math.PI * 2 / 1.65;
+        const phase = trial.age * rate;
+        const angle = -0.82 * Math.cos(phase);
+        const velocity = Math.cos(angle) * 120 * S * 0.82 * rate * Math.sin(phase);
+        return player.x + Math.max(0, velocity) * 0.46;
+      }
+
+      function swingWindow(trial) {
+        return swingLandingX(trial) >= trial.obstacle.x + trial.obstacle.w;
+      }
+
+      function rampHeight() {
+        return Math.min(player.height * 4, groundY - player.height - 18 * S);
+      }
+
+      function ropeFootLock(trial) {
+        const phase = trial.age % 0.9;
+        return phase >= 0.28 && phase <= 0.62;
+      }
+
+      function rampPower(age) {
+        return 1 - Math.abs((age % 1.6) / 0.8 - 1);
+      }
+
+      function updateWaterTrial(trial, dt) {
+        const o = trial.obstacle;
+        const lip = o.x + o.w * 0.38;
+        const top = groundY - rampHeight();
+        if (trial.phase === 'climb') {
+          const progress = trial.count / 5;
+          const targetX = o.x + (lip - o.x) * progress;
+          const targetY = groundY + (top - groundY) * progress;
+          player.x += (targetX - player.x) * Math.min(1, dt * 14);
+          player.y += (targetY - player.y) * Math.min(1, dt * 14);
+          if (trial.count === 5 && Math.abs(player.y - top) < 3 * S) {
+            trial.phase = 'ready';
+            trial.age = 0;
+            player.isHanging = false;
+          } else if (trial.count < 5 && grip < 2) finishTrial(false);
+        } else if (trial.phase === 'dive') {
+          const t = Math.min(1, trial.age / 0.85);
+          const landing = lip + (o.x + o.w - lip) * trial.range;
+          player.x = trial.launchX + (landing - trial.launchX) * t;
+          player.y = trial.launchY + (groundY + 20 * S - trial.launchY) * t * t
+            - Math.sin(Math.PI * t) * 32 * S;
+          if (t === 1) {
+            trial.phase = 'swim';
+            trial.age = 0;
+            trial.count = 0;
+            trial.splashX = landing;
+            spawnParticles(landing, groundY, '#42dbff', 16, 0.8);
+          }
+        } else if (trial.phase === 'swim') {
+          const target = trial.splashX + (o.x + o.w - trial.splashX) * trial.count / 5;
+          player.x += (target - player.x) * Math.min(1, dt * 14);
+          if (trial.count === 5) {
+            score += Math.round(trial.range * 60);
+            finishTrial(true);
+          } else if (trial.age >= 2.4) finishTrial(false);
+        }
+      }
+
+      function finishTrial(success) {
+        const trial = ropeTrial;
+        ropeTrial = null;
+        player.x = trial.homeX;
+        player.y = groundY;
+        player.vy = 0;
+        player.onGround = true;
+        player.isHanging = false;
+        player.jumpsUsed = 0;
+        // Переносим камеру к выходу, сохраняя интервалы между препятствиями.
+        const shift = trial.obstacle.x + trial.obstacle.w + 20 * S - player.x;
+        trial.obstacle.passed = true;
+        for (const obstacle of obstacles) obstacle.x -= shift;
+        for (const item of collectibles) item.x -= shift;
+        spawnTimer = Math.max(spawnTimer, 1.25);
+        if (!success) {
+          handleCollision(true);
+          return;
+        }
+        score += inFlow ? 120 : 60;
+        showToast(trial.kind === 'water' ? 'ВЫБРАЛСЯ ИЗ ВОДЫ!' : 'ПРЕПЯТСТВИЕ ПРОЙДЕНО!', 'gold');
+        updateHUD();
+      }
+
+      function updateTrial(dt) {
+        const trial = ropeTrial;
+        const o = trial.obstacle;
+        trial.age += dt;
+        if (trial.kind === 'water') {
+          updateWaterTrial(trial, dt);
+          updateHUD();
+          return;
+        }
+        if (trial.flight !== null) {
+          trial.flight += dt;
+          const t = Math.min(1, trial.flight / 0.46);
+          const endX = trial.landingX;
+          player.x = trial.launchX + (endX - trial.launchX) * t;
+          player.y = trial.launchY + (groundY - trial.launchY) * t - Math.sin(Math.PI * t) * 55 * S;
+          if (t === 1) finishTrial(trial.safeRelease);
+          return;
+        }
+        if (trial.kind === 'swing') {
+          spendChalk(8 * dt);
+          const angle = -0.82 * Math.cos(trial.age * Math.PI * 2 / 1.65);
+          player.x = o.x + o.w / 2 + Math.sin(angle) * 120 * S;
+          player.y = groundY - 177 * S + Math.cos(angle) * 120 * S + 54 * S;
+          if (grip <= 0) finishTrial(false);
+        } else {
+          const progress = trial.count / trial.taps;
+          const targetX = o.x + o.w * (trial.kind === 'climb' ? 0.86 : 0.12 + 0.74 * progress);
+          const rise = trial.kind === 'wall' ? rampHeight() * progress * progress : 135 * progress;
+          const targetY = trial.kind === 'water' ? groundY + (18 - 24 * progress) * S : groundY - rise * S;
+          const blend = Math.min(1, dt * 13);
+          player.x += (targetX - player.x) * blend;
+          player.y += (targetY - player.y) * blend;
+          if (trial.count >= trial.taps && Math.abs(player.x - targetX) < 5 * S &&
+              Math.abs(player.y - targetY) < 5 * S) finishTrial(true);
+          else if ((trial.kind === 'water' && trial.age >= 2.4) ||
+                   (trial.count < trial.taps && (grip < (trial.kind === 'climb' ? 1 : 2) ||
+                    trial.age >= (trial.kind === 'climb' ? 8 : 5)))) finishTrial(false);
+        }
+        updateHUD();
+      }
+
       function update(dt) {
         if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
         if (hitFlash > 0) hitFlash = Math.max(0, hitFlash - dt * 2.2);
@@ -1904,13 +2109,14 @@
           return;
         }
 
+        if (ropeTrial) {
+          updateTrial(dt);
+          return;
+        }
+
         // Основной геймплей
         gameTime += dt;
-        const step = Math.floor(gameTime / 18);
-        const speedMul = 1 + Math.min(0.35, step * 0.04);
-        if (step > Math.floor((gameTime - dt) / 18) && step <= 9) {
-          showToast('⚡ ТЕМП ВЫШЕ', 'gold');
-        }
+        const speedMul = 1 + Math.min(0.55, gameTime / 150);
         const course = distanceMeters / 120;
         const zone = Math.floor(course);
         biomeIndex = zone % BIOMES.length;
@@ -1939,18 +2145,13 @@
         const mult = inFlow ? 2 : 1;
         score += dMeters * 2 * mult;
 
-        // Даём закончить все уже появившиеся препятствия.
-        const everestReady = distanceMeters >= nextEverestDist;
-        if (everestReady && player.onGround && !player.isHanging && !player.isSliding &&
-            obstacles.every(o => o.passed)) {
-          nextSection = null;
-          startEverestQTE();
-          return;
+        if (bestDist > 0 && distanceMeters - dMeters < bestDist && distanceMeters >= bestDist) {
+          showToast('⚡ НОВЫЙ РЕКОРД!', 'gold');
         }
 
         // Постепенное восстановление хвата на ровных участках
         if (!player.isHanging) {
-          grip = Math.min(100, grip + 3.2 * dt);
+          grip = Math.min(100, grip + 0.6 * dt);
         }
 
         // Физика атлета
@@ -2002,10 +2203,10 @@
         // Считаем зазор от конца рукохода до начала следующего препятствия.
         // Секунда на максимальном темпе покрывает падение и подготовку к прыжку.
         const nextObstacleX = W + 80 * S;
-        const landingGap = baseSpeed * 1.35;
+        const landingGap = baseSpeed * 1.55;
         const hasLandingGap = obstacles.every(o =>
-          o.type !== 'monkey_bars' || nextObstacleX - (o.x + o.w) >= landingGap);
-        if (spawnTimer <= 0 && !everestReady && hasLandingGap) {
+          (o.type !== 'monkey_bars' && o.type !== 'trial') || nextObstacleX - (o.x + o.w) >= landingGap);
+        if (spawnTimer <= 0 && hasLandingGap) {
           spawnObstaclePattern();
           const minGap = Math.max(0.78, 1.42 - gameTime * 0.01);
           const maxGap = Math.max(1.12, 1.98 - gameTime * 0.012);
@@ -2027,6 +2228,23 @@
         for (let i = obstacles.length - 1; i >= 0; i--) {
           const o = obstacles[i];
           o.x -= speed * dt;
+          if (o.type === 'trial') {
+            if (!o.passed && o.x <= player.x) {
+              ropeTrial = { ...o, obstacle: o, age: 0, count: 0, flight: null, homeX: player.x };
+              player.isSliding = false;
+              player.isFlipping = false;
+              if ((o.kind === 'swing' && player.onGround) || grip <= 2) {
+                finishTrial(false);
+              } else {
+                if (o.kind !== 'water') spendChalk(2);
+                else ropeTrial.phase = 'climb';
+                player.isHanging = true;
+              }
+              return;
+            }
+            if (o.x + o.w < -100 * S) obstacles.splice(i, 1);
+            continue;
+          }
 
           // Засчитываем чистое преодоление для комбо
           if (!o.passed && o.x + o.w < player.x - 16 * S) {
@@ -2068,9 +2286,10 @@
                 o.attached = false;
                 o.released = true;
               } else if (grip > 0 && (o.attached || (progress < 0.6 && (!o.course.high || reachesHigh)))) {
+                if (!o.attached) spendChalk(2);
                 o.attached = true;
                 hangingNow = true;
-                grip = Math.max(0, grip - 23 * dt);
+                spendChalk(23 * dt);
                 const step = o.course.climb ? o.step : Math.min(4, Math.floor(progress * 5));
                 const targetY = groundY - barHeight(o, step) + 53 * S;
                 player.y += (targetY - player.y) * Math.min(1, dt * 30);
@@ -2296,7 +2515,9 @@
         for (let i = 0; i < obstacles.length; i++) {
           const o = obstacles[i];
 
-          if (o.type === 'boulder') {
+          if (o.type === 'trial') {
+            drawTrial(o);
+          } else if (o.type === 'boulder') {
             drawStone(o.x, o.y, o.w, o.h, '#77747c');
             ctx.fillStyle = '#ffd342';
             ctx.fillRect(o.x + o.w * 0.26, o.y + 8 * S, o.w * 0.42, 3 * S);
@@ -2383,7 +2604,9 @@
                 const previousY = groundY - barHeight(o, step - 1);
                 ctx.fillRect(x, Math.min(y, previousY) - 10 * S, 4 * S, Math.abs(y - previousY) + 5 * S);
               }
-              ctx.strokeStyle = step === o.step && o.attached ? '#fff' : '#ffd342';
+              const reach = o.attached ? barReach(o) : null;
+              ctx.strokeStyle = reach && reach.ready && reach.index === step &&
+                o.lastPull !== step ? '#fff' : '#ffd342';
               ctx.lineWidth = 2.5 * S;
               ctx.beginPath();
               ctx.arc(x + width / 2, y, 5 * S, 0, Math.PI * 2);
@@ -2392,11 +2615,81 @@
             ctx.textAlign = 'center';
             ctx.font = 'bold ' + Math.round(12 * S) + 'px sans-serif';
             ctx.fillStyle = '#fff';
-            const label = o.course.climb && o.attached ? '↑ ПРЫЖОК · ' + o.step + '/4' : o.course.label;
+            const label = o.attached ? (barReach(o).ready ? 'ПРЫЖОК · ПЕРЕХВАТ' : 'ЖДИ БЕЛОЕ КОЛЬЦО')
+              + (o.course.climb ? ' · ' + o.step + '/4' : '') : o.course.label;
             ctx.fillText(label, o.x + o.w / 2, groundY - Math.max(...o.course.heights) * S - 18 * S);
             ctx.restore();
           }
         }
+      }
+
+      function drawTrial(o) {
+        const trial = ropeTrial?.obstacle === o ? ropeTrial : null;
+        const y = groundY;
+        const x = o.x;
+        ctx.save();
+        if (o.kind === 'water' || o.kind === 'swing') {
+          ctx.fillStyle = o.kind === 'water' ? '#006d91' : '#100910';
+          ctx.fillRect(x, y - 2 * S, o.w, H - y + 2 * S);
+          if (o.kind === 'water') {
+            ctx.fillStyle = '#42dbff';
+            const rampWidth = o.w * 0.38;
+            ctx.fillRect(x + rampWidth, y, o.w - rampWidth, 4 * S);
+            ctx.fillStyle = '#973743';
+            ctx.beginPath();
+            ctx.moveTo(x - 60 * S, y);
+            ctx.lineTo(x + rampWidth, y - rampHeight());
+            ctx.lineTo(x + rampWidth, y);
+            ctx.fill();
+          }
+        } else if (o.kind === 'wall') {
+          ctx.fillStyle = '#632934';
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(x + o.w * 0.46, y, x + o.w * 0.86, y - rampHeight());
+          ctx.lineTo(x + o.w, y - rampHeight());
+          ctx.lineTo(x + o.w, y);
+          ctx.fill();
+        }
+        if (o.kind === 'water') {
+          ctx.strokeStyle = '#d39455';
+          ctx.lineWidth = 5 * S;
+          ctx.beginPath();
+          ctx.moveTo(x + o.w * 0.38, y - rampHeight() - 8 * S);
+          ctx.lineTo(x, y - 35 * S);
+          ctx.stroke();
+        } else {
+          const ready = trial && ((o.kind === 'swing' && swingWindow(trial)) ||
+            (o.kind === 'climb' && ropeFootLock(trial)));
+          ctx.strokeStyle = ready ? '#fff066' : '#d39455';
+          ctx.lineWidth = 5 * S;
+          ctx.beginPath();
+          const anchorX = x + o.w * (o.kind === 'swing' ? 0.5 : 0.86);
+          ctx.moveTo(anchorX, y - (o.kind === 'wall' ? rampHeight() + 8 * S : 177 * S));
+          if (o.kind === 'wall') ctx.quadraticCurveTo(x + o.w * 0.57, y - 24 * S, x + 8 * S, y - 14 * S);
+          else if (o.kind === 'climb') ctx.lineTo(anchorX, y - 32 * S);
+          else ctx.lineTo(trial && trial.flight === null ? player.x : x + 6 * S,
+                          trial && trial.flight === null ? player.y - 54 * S : y - 83 * S);
+          ctx.stroke();
+        }
+        const label = !trial ? o.label : o.kind === 'swing'
+          ? (swingWindow(trial) ? 'ПРЫЖОК · ОТПУСКАЙ!' : 'ЖДИ ЖЁЛТЫЙ СИГНАЛ')
+          : o.kind === 'climb' ? (ropeFootLock(trial) ? 'ПРЫЖОК · ЗАЖМИ!' : 'ЖДИ ЖЁЛТЫЙ СИГНАЛ')
+            + ' · ' + Math.round(trial.count / trial.taps * 100) + '%'
+          : o.kind === 'water' && trial.phase === 'ready' ? 'ПРЫЖОК · ЛОВИ МАКСИМУМ'
+          : o.kind === 'water' && trial.phase === 'dive' ? 'ПРЫЖОК В ВОДУ'
+          : (trial.phase === 'swim' ? 'ГРЕБИ' : 'ПЕРЕХВАТ') + ' · ' + trial.count + '/' + trial.taps;
+        ctx.font = 'bold ' + Math.round(14 * S) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd342';
+        ctx.fillText(label, trial ? W / 2 : x + o.w / 2, Math.max(100 * S, y - 194 * S));
+        if (trial && (trial.phase === 'ready' || trial.phase === 'swim')) {
+          ctx.fillStyle = '#42dbff';
+          ctx.fillRect(W / 2 - 60 * S, Math.max(108 * S, y - 186 * S),
+                       120 * S * (trial.phase === 'ready' ? rampPower(trial.age)
+                         : Math.max(0, 1 - trial.age / 2.4)), 4 * S);
+        }
+        ctx.restore();
       }
 
       function drawCollectibles() {
@@ -2543,7 +2836,11 @@
           ctx.fillStyle = '#ff343d';
           ctx.fillRect(-16 * S, -12 * S, 16 * S, 4 * S);
         } else {
-          const legSwing = player.onGround ? Math.sin(player.runCycle) * 14 * S : (player.isHanging ? Math.sin(player.runCycle * 0.7) * 8 * S : 9 * S);
+          const onRope = ropeTrial?.kind === 'climb';
+          const clampedFeet = onRope && ropeTrial.age < (ropeTrial.footLockUntil ?? 0);
+          const footY = (clampedFeet ? 18 : 27) * S;
+          const legSwing = onRope ? (clampedFeet ? 3 : 7) * S : player.onGround
+            ? Math.sin(player.runCycle) * 14 * S : (player.isHanging ? Math.sin(player.runCycle * 0.7) * 8 * S : 9 * S);
           const armSwing = player.onGround ? Math.cos(player.runCycle) * 12 * S : -12 * S;
           ctx.rotate(player.isHanging ? -0.05 : (player.onGround ? 0.16 : (player.vy < 0 ? 0.08 : 0.24)));
 
@@ -2552,17 +2849,19 @@
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(0, 6 * S);
-          ctx.lineTo(-legSwing, 27 * S);
+          if (clampedFeet) ctx.lineTo(-11 * S, 15 * S);
+          ctx.lineTo(-legSwing, footY);
           ctx.stroke();
 
           ctx.strokeStyle = '#f4f7fb';
           ctx.beginPath();
           ctx.moveTo(0, 6 * S);
-          ctx.lineTo(legSwing, 27 * S);
+          if (clampedFeet) ctx.lineTo(11 * S, 15 * S);
+          ctx.lineTo(legSwing, footY);
           ctx.stroke();
 
-          drawTrailShoe(-legSwing, 24 * S, -legSwing / (55 * S));
-          drawTrailShoe(legSwing, 24 * S, legSwing / (55 * S));
+          drawTrailShoe(-legSwing, footY - 3 * S, -legSwing / (55 * S));
+          drawTrailShoe(legSwing, footY - 3 * S, legSwing / (55 * S));
           ctx.fillStyle = '#18151b';
           drawRoundedRect(-7 * S, 3 * S, 14 * S, 11 * S, 3 * S);
           ctx.fill();
